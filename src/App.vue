@@ -53,19 +53,23 @@ onMounted(() => {
   initTheme();
   SplashScreen.hide();
 
-  // Keyboard open/hide state detection
+  // Keyboard open/hide state detection with exact pixel height
   if (!isWeb) {
-    Keyboard.addListener("keyboardWillShow", () => {
+    Keyboard.addListener("keyboardWillShow", (info) => {
+      document.documentElement.style.setProperty("--keyboard-height", `${info.keyboardHeight}px`);
       document.documentElement.classList.add("keyboard-open");
       document.body.classList.add("keyboard-open");
     });
     Keyboard.addListener("keyboardWillHide", () => {
+      document.documentElement.style.setProperty("--keyboard-height", "0px");
       document.documentElement.classList.remove("keyboard-open");
       document.body.classList.remove("keyboard-open");
     });
   } else if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", () => {
       const isKeyboard = window.visualViewport!.height < window.innerHeight - 100;
+      const kbHeight = isKeyboard ? window.innerHeight - window.visualViewport!.height : 0;
+      document.documentElement.style.setProperty("--keyboard-height", `${kbHeight}px`);
       document.documentElement.classList.toggle("keyboard-open", isKeyboard);
       document.body.classList.toggle("keyboard-open", isKeyboard);
     });
