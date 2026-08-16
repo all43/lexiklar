@@ -730,7 +730,13 @@ mark.example-highlight {
 .searchbar-bottom-toolbar {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
+  background: transparent !important;
+  z-index: 500;
 }
+.searchbar-bottom-toolbar:after {
+  display: none !important;
+}
+
 /* Tabbar transition on iOS when keyboard appears */
 .ios .views > .toolbar.tabbar {
   transition: transform 0.25s cubic-bezier(0.36, 0.66, 0.04, 1), opacity 0.2s ease;
@@ -753,21 +759,16 @@ mark.example-highlight {
   padding: 4px 0 6px !important;
 }
 
-/* Backdrop: escape subnavbar to cover viewport, clip away bottom bar area */
+/* Backdrop: cover page content evenly behind the floating search bar */
 .searchbar-bottom-toolbar > .searchbar-backdrop {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  height: auto;
-  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height)) 0);
-}
-.ios .searchbar-bottom-toolbar > .searchbar-backdrop {
-  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + 78px) 0);
-}
-.keyboard-open .searchbar-bottom-toolbar > .searchbar-backdrop {
-  clip-path: inset(0 0 60px 0) !important;
+  height: 100vh;
+  z-index: 200;
+  clip-path: none !important;
 }
 
 /* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is focused */
