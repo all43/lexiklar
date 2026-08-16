@@ -721,9 +721,8 @@ mark.example-highlight {
   padding-bottom: 6px;
 }
 
-/* iOS: Lower the floating tabbar into the unused bottom area to match demo */
+/* iOS: Remove F7 v9's redundant 16px padding on top of the 34px safe area */
 .ios .toolbar.toolbar-bottom .toolbar-inner {
-  bottom: 8px;
   padding-bottom: 0;
 }
 
@@ -732,10 +731,10 @@ mark.example-highlight {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
-/* iOS: position searchbar snugly above the lowered floating tab bar */
+/* iOS: position searchbar snugly above the floating tab bar */
 .ios .searchbar-bottom-toolbar {
   padding: 4px 0 8px;
-  bottom: calc(var(--f7-tabbar-icons-height) + 16px);
+  bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
   height: auto !important;
 }
 
