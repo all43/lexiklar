@@ -1,10 +1,6 @@
 <template>
   <f7-page name="search" :with-subnavbar="searchBarMode === 'subnavbar'" :class="{ 'page-searchbar-bottom': searchBarMode === 'bottom' }" @page:tabshow="onPageVisible" @page:afterin="onPageVisible">
-    <f7-navbar
-      title="Lexiklar"
-      :large="searchBarMode === 'bottom'"
-      :title-large="searchBarMode === 'bottom' ? 'Lexiklar' : undefined"
-    >
+    <f7-navbar title="Lexiklar">
       <f7-subnavbar v-if="searchBarMode === 'subnavbar' && isDbReady" :inner="false">
         <f7-searchbar
           custom-search
