@@ -154,7 +154,7 @@ export function extractHashes(db: Database.Database): DbHashes {
  */
 export function generatePatchFromHashes(oldHashes: DbHashes, newDb: Database.Database): string | null {
   const newWords = newDb.prepare(
-    "SELECT id, lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, superlative, file, gloss_en, data, hash FROM words",
+    "SELECT id, lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, acc_form, superlative, comparative, file, gloss_en, data, hash FROM words",
   ).all() as WordRow[];
 
   const newExamples = newDb.prepare("SELECT id, data, hash FROM examples").all() as ExampleRow[];
@@ -208,13 +208,13 @@ export function generatePatchFromHashes(oldHashes: DbHashes, newDb: Database.Dat
     if (oldHash === undefined) {
       // Inserted word
       stmts.push(
-        `INSERT INTO words (lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, superlative, file, gloss_en, data, hash) VALUES (${esc(nw.lemma)}, ${esc(nw.lemma_folded)}, ${esc(nw.pos)}, ${esc(nw.gender)}, ${escNum(nw.frequency)}, ${escNum(nw.plural_dominant)}, ${esc(nw.plural_form)}, ${esc(nw.superlative)}, ${esc(nw.file)}, ${esc(nw.gloss_en)}, ${esc(nw.data)}, ${esc(nw.hash)});`,
+        `INSERT INTO words (lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, acc_form, superlative, comparative, file, gloss_en, data, hash) VALUES (${esc(nw.lemma)}, ${esc(nw.lemma_folded)}, ${esc(nw.pos)}, ${esc(nw.gender)}, ${escNum(nw.frequency)}, ${escNum(nw.plural_dominant)}, ${esc(nw.plural_form)}, ${esc(nw.acc_form)}, ${esc(nw.superlative)}, ${esc(nw.comparative)}, ${esc(nw.file)}, ${esc(nw.gloss_en)}, ${esc(nw.data)}, ${esc(nw.hash)});`,
       );
       appendFormsAndTerms(stmts, newDb, nw.id, nw.file);
     } else if (oldHash !== nw.hash) {
       // Updated word
       stmts.push(
-        `UPDATE words SET lemma = ${esc(nw.lemma)}, lemma_folded = ${esc(nw.lemma_folded)}, pos = ${esc(nw.pos)}, gender = ${esc(nw.gender)}, frequency = ${escNum(nw.frequency)}, plural_dominant = ${escNum(nw.plural_dominant)}, plural_form = ${esc(nw.plural_form)}, superlative = ${esc(nw.superlative)}, gloss_en = ${esc(nw.gloss_en)}, data = ${esc(nw.data)}, hash = ${esc(nw.hash)} WHERE file = ${esc(nw.file)};`,
+        `UPDATE words SET lemma = ${esc(nw.lemma)}, lemma_folded = ${esc(nw.lemma_folded)}, pos = ${esc(nw.pos)}, gender = ${esc(nw.gender)}, frequency = ${escNum(nw.frequency)}, plural_dominant = ${escNum(nw.plural_dominant)}, plural_form = ${esc(nw.plural_form)}, acc_form = ${esc(nw.acc_form)}, superlative = ${esc(nw.superlative)}, comparative = ${esc(nw.comparative)}, gloss_en = ${esc(nw.gloss_en)}, data = ${esc(nw.data)}, hash = ${esc(nw.hash)} WHERE file = ${esc(nw.file)};`,
       );
       stmts.push(`DELETE FROM word_forms WHERE word_id = (SELECT id FROM words WHERE file = ${esc(nw.file)});`);
       stmts.push(`DELETE FROM en_terms WHERE word_id = (SELECT id FROM words WHERE file = ${esc(nw.file)});`);
