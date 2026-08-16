@@ -295,7 +295,7 @@ const dbDownloadSizeLabel = computed(() =>
 const searchBarMode = computed((): "subnavbar" | "bottom" => {
   if (searchBarPosition.value === "bottom") return "bottom";
   if (searchBarPosition.value === "top") return "subnavbar";
-  return "subnavbar";
+  return isIOS26Plus() ? "bottom" : "subnavbar";
 });
 
 const grammarHits = computed(() =>

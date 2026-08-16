@@ -707,7 +707,7 @@ mark.example-highlight {
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Compact, well-proportioned tabbar on Android and iOS */
+/* Compact, well-proportioned tabbar on Android */
 .md {
   --f7-tabbar-icons-height: 64px;
 }
@@ -721,8 +721,9 @@ mark.example-highlight {
   padding-bottom: 6px;
 }
 
-.ios {
-  --f7-tabbar-icons-height: 64px;
+/* iOS: Lower the floating tabbar into the unused bottom area without squishing the tab height */
+.ios .toolbar.toolbar-bottom .toolbar-inner {
+  padding-bottom: 2px;
 }
 
 /* Bottom search bar: flip subnavbar from top to bottom */
@@ -730,14 +731,14 @@ mark.example-highlight {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
-/* Refined spacing in iOS liquid glass mode where tab bar floats */
+/* iOS: position searchbar snugly above the lowered floating tab bar */
 .ios .searchbar-bottom-toolbar {
-  padding: 4px 0 6px;
+  padding: 4px 0 8px;
+  bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) - 14px);
   height: auto !important;
 }
-/* Backdrop: escape subnavbar to cover viewport, clip away bottom bar area.
-   Clip must include: tabbar height + safe-area-bottom (home indicator) +
-   subnavbar content height + any extra padding on the toolbar element itself. */
+
+/* Backdrop: escape subnavbar to cover viewport, clip away bottom bar area */
 .searchbar-bottom-toolbar > .searchbar-backdrop {
   position: fixed;
   top: 0;
@@ -747,15 +748,11 @@ mark.example-highlight {
   height: auto;
   clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height)) 0);
 }
-/* iOS adds padding: 4px 0 6px to the toolbar → 10px extra to clip */
 .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
-  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) + 10px) 0);
+  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) - 2px) 0);
 }
-/* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is
-   focused — the 1.05x scale visually shifts the cursor (GPU compositor renders one
-   frame before the JS override lands). CSS !important beats inline style at cascade
-   time so no intermediate frame is rendered. JS handler below is a fallback for
-   iOS < 15.4 where :has() is unsupported. */
+
+/* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is focused */
 .ios .searchbar-input-wrap:has(input:focus) {
   scale: 1 !important;
 }
@@ -763,7 +760,7 @@ mark.example-highlight {
 /* Zero out subnavbar top offset when searchbar is at bottom, add bottom padding */
 .page.page-searchbar-bottom > .page-content {
   --f7-page-subnavbar-offset: 0px;
-  --f7-page-content-extra-padding-bottom: var(--f7-tabbar-icons-height);
+  --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 16px);
 }
 
 /* Shared secondary/muted text color */
