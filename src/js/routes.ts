@@ -1,6 +1,7 @@
 import SearchPage from "../pages/SearchPage.vue";
 import FavoritesPage from "../pages/FavoritesPage.vue";
 import SettingsPage from "../pages/SettingsPage.vue";
+import PrivacyPolicyPage from "../pages/PrivacyPolicyPage.vue";
 import WordPage from "../pages/WordPage.vue";
 import GrammarIndexPage from "../pages/grammar/GrammarIndexPage.vue";
 import NounGenderPage from "../pages/grammar/NounGenderPage.vue";
@@ -39,6 +40,10 @@ const routes: Route[] = [
   {
     path: "/settings/",
     component: SettingsPage,
+  },
+  {
+    path: "/privacy/",
+    component: PrivacyPolicyPage,
   },
   // Word detail (pushed onto search tab's navigation stack)
   {

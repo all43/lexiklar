@@ -115,11 +115,10 @@
 
     <f7-block-title>{{ t('settings.about') }}</f7-block-title>
     <f7-list inset strong-ios outline-ios>
-      <f7-list-item>
-        <template #title>
-          <f7-link external href="/privacy.html" target="_blank">{{ t('settings.privacyPolicy') }}</f7-link>
-        </template>
-      </f7-list-item>
+      <f7-list-item
+        link="/privacy/"
+        :title="t('settings.privacyPolicy')"
+      />
       <f7-list-item
         :title="t('settings.dictionaryVersion')"
         :after="dbVersionDisplay"
