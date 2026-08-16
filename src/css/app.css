@@ -721,9 +721,10 @@ mark.example-highlight {
   padding-bottom: 6px;
 }
 
-/* iOS: Lower the floating tabbar into the unused bottom area without squishing the tab height */
+/* iOS: Lower the floating tabbar into the unused bottom area to match demo */
 .ios .toolbar.toolbar-bottom .toolbar-inner {
-  padding-bottom: 2px;
+  bottom: 8px;
+  padding-bottom: 0;
 }
 
 /* Bottom search bar: flip subnavbar from top to bottom */
@@ -734,7 +735,7 @@ mark.example-highlight {
 /* iOS: position searchbar snugly above the lowered floating tab bar */
 .ios .searchbar-bottom-toolbar {
   padding: 4px 0 8px;
-  bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) - 14px);
+  bottom: calc(var(--f7-tabbar-icons-height) + 16px);
   height: auto !important;
 }
 
