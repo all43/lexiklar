@@ -5,11 +5,15 @@ import zlib
 /// Minimal SQLite wrapper using the system sqlite3 C library (built into iOS).
 public class SqliteDb {
     private var db: OpaquePointer?
+    private let lock = NSLock()
 
     public init() {}
 
     /// Open a database at the given file path.
     public func open(path: String, readOnly: Bool = false) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
         let flags = readOnly
             ? SQLITE_OPEN_READONLY
             : SQLITE_OPEN_READWRITE
@@ -24,6 +28,9 @@ public class SqliteDb {
 
     /// Execute a SELECT query with bind parameters, returning rows as dictionaries.
     public func query(sql: String, params: [Any?] = []) throws -> [[String: Any?]] {
+        lock.lock()
+        defer { lock.unlock() }
+
         guard let db = db else { throw SqliteError.notOpen }
 
         var stmt: OpaquePointer?
@@ -57,6 +64,9 @@ public class SqliteDb {
 
     /// Execute one or more SQL statements (non-query). Returns total changes.
     public func execute(sql: String, transaction: Bool = true) throws -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+
         guard let db = db else { throw SqliteError.notOpen }
 
         var errmsg: UnsafeMutablePointer<CChar>?
@@ -85,6 +95,9 @@ public class SqliteDb {
 
     /// Close the database connection.
     public func close() {
+        lock.lock()
+        defer { lock.unlock() }
+
         if let db = db {
             sqlite3_close(db)
         }
