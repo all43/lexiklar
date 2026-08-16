@@ -762,12 +762,12 @@ mark.example-highlight {
   --f7-page-subnavbar-offset: 0px;
   --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 24px);
 }
-/* Pull top content up when searchbar is at the bottom to eliminate unused top gap */
-.page.page-searchbar-bottom > .page-content > .block-title:first-child,
-.page.page-searchbar-bottom > .page-content > .block:first-child {
-  margin-top: 10px;
+/* Tighten excessive top margin for first element below navbar/subnavbar */
+.page-content > .block-title:first-of-type,
+.page-content > .block:first-of-type {
+  margin-top: 12px;
 }
-.page.page-searchbar-bottom > .page-content > .list:first-child {
+.page-content > .list:first-of-type {
   margin-top: 8px;
 }
 
