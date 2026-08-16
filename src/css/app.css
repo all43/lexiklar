@@ -731,10 +731,10 @@ mark.example-highlight {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
-/* iOS: position searchbar snugly above the floating tab bar */
+/* iOS: position searchbar with a clean 12px floating gap above the tab bar */
 .ios .searchbar-bottom-toolbar {
-  padding: 4px 0 8px;
-  bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
+  padding: 4px 0 10px;
+  bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + 12px);
   height: auto !important;
 }
 
@@ -749,7 +749,7 @@ mark.example-highlight {
   clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height)) 0);
 }
 .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
-  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) - 2px) 0);
+  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) + 10px) 0);
 }
 
 /* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is focused */
@@ -760,7 +760,15 @@ mark.example-highlight {
 /* Zero out subnavbar top offset when searchbar is at bottom, add bottom padding */
 .page.page-searchbar-bottom > .page-content {
   --f7-page-subnavbar-offset: 0px;
-  --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 16px);
+  --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 24px);
+}
+/* Pull top content up when searchbar is at the bottom to eliminate unused top gap */
+.page.page-searchbar-bottom > .page-content > .block-title:first-child,
+.page.page-searchbar-bottom > .page-content > .block:first-child {
+  margin-top: 10px;
+}
+.page.page-searchbar-bottom > .page-content > .list:first-child {
+  margin-top: 8px;
 }
 
 /* Shared secondary/muted text color */
