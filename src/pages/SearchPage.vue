@@ -106,10 +106,15 @@
         </f7-list>
       </template>
 
-      <f7-block v-if="!loading && results.length === 0 && grammarHits.length === 0">
+      <!-- Search error state -->
+      <f7-block v-if="!loading && searchError" class="text-align-center">
+        <p class="text-color-red">{{ t('search.error') }}</p>
+      </f7-block>
+
+      <f7-block v-else-if="!loading && results.length === 0 && grammarHits.length === 0">
         <p>{{ t('search.noResults') }}</p>
       </f7-block>
-      <template v-if="!loading && results.length <= 2 && suggestions.length > 0">
+      <template v-if="!loading && !searchError && results.length <= 2 && suggestions.length > 0">
         <f7-block-title>{{ t('search.didYouMean') }}</f7-block-title>
         <f7-list class="home-list gloss-list" inset media-list>
           <f7-list-item
@@ -125,7 +130,7 @@
           </f7-list-item>
         </f7-list>
       </template>
-      <f7-list v-if="!loading && results.length === 0 && searchQuery.length >= 3" inset>
+      <f7-list v-if="!loading && !searchError && results.length === 0 && searchQuery.length >= 3" inset>
         <f7-list-button :title="t('report.missingWord').replace('{word}', searchQuery)" @click="reportMissing" />
       </f7-list>
     </template>
@@ -270,6 +275,7 @@ let vl: unknown = null;
 const freqWords = ref<SearchResult[]>([]);
 const recentWords = ref<SearchResult[]>([]);
 const loading = ref(true);
+const searchError = ref(false);
 const dbDownloading = ref(false);
 const dbDownloadProgress = ref(0);
 const dbDownloadError = ref("");
@@ -431,201 +437,225 @@ function updateBrowserUrl(q: string) {
 }
 
 async function search(q: string, gen: number) {
-  updateBrowserUrl(q);
-  if (q.length < 2) {
-    if (q.toLowerCase() === "i") {
-      const hits = await searchByLemma("ich");
-      if (gen !== searchGen) return;
-      results.value = hits.filter(r => r.lemma.toLowerCase() === "ich");
-    } else {
-      results.value = [];
+  try {
+    updateBrowserUrl(q);
+    searchError.value = false;
+    if (q.length < 2) {
+      if (q.toLowerCase() === "i") {
+        const hits = await searchByLemma("ich");
+        if (gen !== searchGen) return;
+        results.value = hits.filter(r => r.lemma.toLowerCase() === "ich");
+      } else {
+        results.value = [];
+      }
+      suggestions.value = [];
+      phraseMatches.value = [];
+      return;
     }
-    suggestions.value = [];
-    phraseMatches.value = [];
-    loading.value = false;
-    return;
-  }
-  loading.value = true;
-  const qLower = q.toLowerCase();
-  const qFolded = foldUmlauts(q);
-  const artInfo = stripArticle(q);
-  const amStem = qLower.startsWith("am ") ? q.slice(3).trim() : null;
+    loading.value = true;
+    const qLower = q.toLowerCase();
+    const qFolded = foldUmlauts(q);
+    const artInfo = stripArticle(q);
+    const amStem = qLower.startsWith("am ") ? q.slice(3).trim() : null;
 
-  const searches: [Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>] = [
-    searchByWordForm(q),
-    searchByLemma(q),
-    searchByGlossEn(q),
-    artInfo ? searchByLemma(artInfo.remainder) : Promise.resolve([]),
-    amStem ? searchByWordForm(amStem) : Promise.resolve([]),
-    artInfo ? searchByWordForm(artInfo.remainder) : Promise.resolve([]),
-  ];
-  const [formHits, lemmaHits, enHits, artLemmaHits, amFormHits, artFormHits] = await Promise.all(searches);
+    const searches: [Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>, Promise<SearchResult[]>] = [
+      searchByWordForm(q),
+      searchByLemma(q),
+      searchByGlossEn(q),
+      artInfo ? searchByLemma(artInfo.remainder) : Promise.resolve([]),
+      amStem ? searchByWordForm(amStem) : Promise.resolve([]),
+      artInfo ? searchByWordForm(artInfo.remainder) : Promise.resolve([]),
+    ];
+    const [formHits, lemmaHits, enHits, artLemmaHits, amFormHits, artFormHits] = await Promise.all(searches);
 
-  const seen = new Set<string>();
-  const res: SearchResultWithForm[] = [];
+    const seen = new Set<string>();
+    const res: SearchResultWithForm[] = [];
 
-  for (const r of [...formHits, ...amFormHits]) {
-    if (seen.has(r.file)) continue;
-    seen.add(r.file);
-    // Always show full superlative form (e.g. "am besten") when this is a superlative match
-    const supStem = r.superlative?.startsWith("am ") ? r.superlative.slice(3) : r.superlative;
-    const displayForm = r.superlative && supStem?.toLowerCase() === (amStem ?? q).toLowerCase()
-      ? r.superlative
-      : amStem ? `am ${amStem}` : q;
-    res.push({ ...r, matchedForm: displayForm });
-  }
-
-  const lemmaExact: SearchResult[] = [];
-  const lemmaRest: SearchResult[] = [];
-  for (const r of lemmaHits) {
-    if (seen.has(r.file)) continue;
-    const lemmaLower = r.lemma.toLowerCase();
-    if (lemmaLower === qLower || foldUmlauts(r.lemma) === qFolded) lemmaExact.push(r);
-    else lemmaRest.push(r);
-  }
-
-  const enExact: SearchResult[] = [];
-  const enRest: SearchResult[] = [];
-  for (const r of enHits) {
-    if (seen.has(r.file)) continue;
-    if (r.enMatchTier != null && r.enMatchTier <= 2) enExact.push(r);
-    else enRest.push(r);
-  }
-
-  // Genitive articles where the singular form almost always differs from the nominative
-  // (94%+ of M/N nouns add -s/-es in genitive). Typing "des Tisch" with the nominative
-  // form is usually wrong, so suggest the canonical nominative article instead.
-  const GENITIVE_ARTICLES = new Set(["des", "eines"]);
-  // Accusative articles: acc = nom for 96% of nouns, but n-declension nouns differ.
-  const ACCUSATIVE_ARTICLES = new Set(["den", "einen"]);
-  // Dative articles: dat = nom for 94% of nouns, but n-declension nouns differ.
-  const DATIVE_ARTICLES = new Set(["dem", "einem"]);
-
-  // Article-stripped results: gender-matching first, then mismatching
-  const artMatch: SearchResultWithForm[] = [];
-  const artMismatch: SearchResultWithForm[] = [];
-  if (artInfo && artLemmaHits.length) {
-    for (const r of artLemmaHits) {
+    for (const r of [...formHits, ...amFormHits]) {
       if (seen.has(r.file)) continue;
-      const genderMatches = r.gender
-        ? artInfo.genders.includes(r.gender) || (artInfo.article === "die" && r.pluralDominant)
-        : false;
-      if (genderMatches) {
-        // For n-declension nouns (accForm set), acc/dat/gen all differ from nominative —
-        // correct any non-nominative article typed with the lemma form.
-        const isNonNomArticle =
-          GENITIVE_ARTICLES.has(artInfo.article) ||
-          (r.accForm != null && (ACCUSATIVE_ARTICLES.has(artInfo.article) || DATIVE_ARTICLES.has(artInfo.article)));
-        if (isNonNomArticle) {
-          const correctArticle = r.gender === "M" ? "der" : r.gender === "F" ? "die" : "das";
+      seen.add(r.file);
+      // Always show full superlative form (e.g. "am besten") when this is a superlative match
+      const supStem = r.superlative?.startsWith("am ") ? r.superlative.slice(3) : r.superlative;
+      const displayForm = r.superlative && supStem?.toLowerCase() === (amStem ?? q).toLowerCase()
+        ? r.superlative
+        : amStem ? `am ${amStem}` : q;
+      res.push({ ...r, matchedForm: displayForm });
+    }
+
+    const lemmaExact: SearchResult[] = [];
+    const lemmaRest: SearchResult[] = [];
+    for (const r of lemmaHits) {
+      if (seen.has(r.file)) continue;
+      const lemmaLower = r.lemma.toLowerCase();
+      if (lemmaLower === qLower || foldUmlauts(r.lemma) === qFolded) lemmaExact.push(r);
+      else lemmaRest.push(r);
+    }
+
+    const enExact: SearchResult[] = [];
+    const enRest: SearchResult[] = [];
+    for (const r of enHits) {
+      if (seen.has(r.file)) continue;
+      if (r.enMatchTier != null && r.enMatchTier <= 2) enExact.push(r);
+      else enRest.push(r);
+    }
+
+    // Genitive articles where the singular form almost always differs from the nominative
+    // (94%+ of M/N nouns add -s/-es in genitive). Typing "des Tisch" with the nominative
+    // form is usually wrong, so suggest the canonical nominative article instead.
+    const GENITIVE_ARTICLES = new Set(["des", "eines"]);
+    // Accusative articles: acc = nom for 96% of nouns, but n-declension nouns differ.
+    const ACCUSATIVE_ARTICLES = new Set(["den", "einen"]);
+    // Dative articles: dat = nom for 94% of nouns, but n-declension nouns differ.
+    const DATIVE_ARTICLES = new Set(["dem", "einem"]);
+
+    // Article-stripped results: gender-matching first, then mismatching
+    const artMatch: SearchResultWithForm[] = [];
+    const artMismatch: SearchResultWithForm[] = [];
+    if (artInfo && artLemmaHits.length) {
+      for (const r of artLemmaHits) {
+        if (seen.has(r.file)) continue;
+        const genderMatches = r.gender
+          ? artInfo.genders.includes(r.gender) || (artInfo.article === "die" && r.pluralDominant)
+          : false;
+        if (genderMatches) {
+          // For n-declension nouns (accForm set), acc/dat/gen all differ from nominative —
+          // correct any non-nominative article typed with the lemma form.
+          const isNonNomArticle =
+            GENITIVE_ARTICLES.has(artInfo.article) ||
+            (r.accForm != null && (ACCUSATIVE_ARTICLES.has(artInfo.article) || DATIVE_ARTICLES.has(artInfo.article)));
+          if (isNonNomArticle) {
+            const correctArticle = r.gender === "M" ? "der" : r.gender === "F" ? "die" : "das";
+            artMismatch.push({ ...r, articleMismatch: artInfo.article, articleCorrect: correctArticle });
+          } else {
+            artMatch.push(r);
+          }
+        } else {
+          artMismatch.push({ ...r, articleMismatch: artInfo.article });
+        }
+      }
+    }
+    if (artInfo && artFormHits.length) {
+      for (const r of artFormHits) {
+        if (seen.has(r.file)) continue;
+        const remainderLower = artInfo.remainder.toLowerCase();
+        const nomPl = r.pluralForm?.toLowerCase() ?? null;
+        // Dative plural = nominative plural + "n", unless it already ends in -n or -s (then dat = nom)
+        const datPl = nomPl ? ((!nomPl.endsWith("n") && !nomPl.endsWith("s")) ? nomPl + "n" : nomPl) : null;
+
+        // Which plural case does the searched form represent? (independent of which article was typed)
+        const isNomAccPl = nomPl != null && remainderLower === nomPl;  // article: "die" for all genders
+        const isDatPl    = datPl != null && remainderLower === datPl;  // article: "den" for all genders (may equal isNomAccPl)
+        // Genitive plural typically has the same form as nominative plural for most German nouns
+        const isGenPl = isNomAccPl;                                    // article: "der"
+
+        // Is the typed article correct for this plural form?
+        const articleValid =
+          (isNomAccPl && artInfo.article === "die") ||
+          (isDatPl    && artInfo.article === "den") ||
+          (isGenPl    && artInfo.article === "der") ||
+          (artInfo.article === "die" && r.pluralDominant);
+
+        const isAnyPl = isNomAccPl || isDatPl;
+        const genderMatches = articleValid ||
+          (!isAnyPl && r.gender ? artInfo.genders.includes(r.gender) : false);
+
+        if (genderMatches) {
+          artMatch.push(r);
+        } else if (isAnyPl) {
+          // Plural form but wrong article — correct article depends on the form shape, not what was typed
+          const correctArticle = (isDatPl && !isNomAccPl) ? "den" : "die";
           artMismatch.push({ ...r, articleMismatch: artInfo.article, articleCorrect: correctArticle });
         } else {
-          artMatch.push(r);
+          const correctArticle = r.gender === "M" ? "der" : r.gender === "F" ? "die" : r.gender === "N" ? "das" : undefined;
+          artMismatch.push({ ...r, articleMismatch: artInfo.article, articleCorrect: correctArticle });
         }
-      } else {
-        artMismatch.push({ ...r, articleMismatch: artInfo.article });
       }
     }
-  }
-  if (artInfo && artFormHits.length) {
-    for (const r of artFormHits) {
-      if (seen.has(r.file)) continue;
-      const remainderLower = artInfo.remainder.toLowerCase();
-      const nomPl = r.pluralForm?.toLowerCase() ?? null;
-      // Dative plural = nominative plural + "n", unless it already ends in -n or -s (then dat = nom)
-      const datPl = nomPl ? ((!nomPl.endsWith("n") && !nomPl.endsWith("s")) ? nomPl + "n" : nomPl) : null;
 
-      // Which plural case does the searched form represent? (independent of which article was typed)
-      const isNomAccPl = nomPl != null && remainderLower === nomPl;  // article: "die" for all genders
-      const isDatPl    = datPl != null && remainderLower === datPl;  // article: "den" for all genders (may equal isNomAccPl)
-      // Genitive plural typically has the same form as nominative plural for most German nouns
-      const isGenPl = isNomAccPl;                                    // article: "der"
+    // Merge: form hits → article-matching nouns → exact lemma/en → article-mismatching → prefix matches
+    for (const r of artMatch) {
+      if (!seen.has(r.file)) { seen.add(r.file); res.push(r); }
+    }
 
-      // Is the typed article correct for this plural form?
-      const articleValid =
-        (isNomAccPl && artInfo.article === "die") ||
-        (isDatPl    && artInfo.article === "den") ||
-        (isGenPl    && artInfo.article === "der") ||
-        (artInfo.article === "die" && r.pluralDominant);
-
-      const isAnyPl = isNomAccPl || isDatPl;
-      const genderMatches = articleValid ||
-        (!isAnyPl && r.gender ? artInfo.genders.includes(r.gender) : false);
-
-      if (genderMatches) {
-        artMatch.push(r);
-      } else if (isAnyPl) {
-        // Plural form but wrong article — correct article depends on the form shape, not what was typed
-        const correctArticle = (isDatPl && !isNomAccPl) ? "den" : "die";
-        artMismatch.push({ ...r, articleMismatch: artInfo.article, articleCorrect: correctArticle });
-      } else {
-        const correctArticle = r.gender === "M" ? "der" : r.gender === "F" ? "die" : r.gender === "N" ? "das" : undefined;
-        artMismatch.push({ ...r, articleMismatch: artInfo.article, articleCorrect: correctArticle });
+    const exactMerged = [...lemmaExact, ...enExact]
+      .sort((a, b) => {
+        const tierA = a.enMatchTier ?? -1;
+        const tierB = b.enMatchTier ?? -1;
+        if (tierA !== tierB) return tierA - tierB;
+        return (a.frequency ?? UNRANKED_FREQUENCY) - (b.frequency ?? UNRANKED_FREQUENCY);
+      });
+    for (const r of exactMerged) {
+      if (!seen.has(r.file)) {
+        seen.add(r.file);
+        res.push(r);
       }
     }
-  }
 
-  // Merge: form hits → article-matching nouns → exact lemma/en → article-mismatching → prefix matches
-  for (const r of artMatch) {
-    if (!seen.has(r.file)) { seen.add(r.file); res.push(r); }
-  }
+    for (const r of artMismatch) {
+      if (!seen.has(r.file)) { seen.add(r.file); res.push(r); }
+    }
 
-  const exactMerged = [...lemmaExact, ...enExact]
-    .sort((a, b) => {
-      const tierA = a.enMatchTier ?? -1;
-      const tierB = b.enMatchTier ?? -1;
-      if (tierA !== tierB) return tierA - tierB;
-      return (a.frequency ?? UNRANKED_FREQUENCY) - (b.frequency ?? UNRANKED_FREQUENCY);
-    });
-  for (const r of exactMerged) {
-    if (!seen.has(r.file)) {
-      seen.add(r.file);
-      res.push(r);
+    for (const r of lemmaRest) {
+      if (!seen.has(r.file)) {
+        seen.add(r.file);
+        res.push(r);
+      }
+    }
+
+    for (const r of enRest) {
+      if (!seen.has(r.file)) {
+        seen.add(r.file);
+        res.push(r);
+      }
+    }
+
+    if (gen !== searchGen) return;
+    results.value = res;
+
+    if (res.length <= 2 && q.length >= 3) {
+      const sugQ = artInfo ? artInfo.remainder : q;
+      const resultFiles = new Set(res.map((r) => r.file));
+      try {
+        const raw = await getSuggestions(sugQ);
+        if (gen === searchGen) {
+          suggestions.value = raw.filter((s) => !resultFiles.has(s.file));
+        }
+      } catch (e) {
+        console.warn("Suggestions lookup failed:", e);
+      }
+    } else {
+      suggestions.value = [];
+    }
+
+    if (gen !== searchGen) return;
+    const bestMatch = lemmaExact[0] || (artMatch[0] || artMismatch[0]) || formHits[0];
+    if (bestMatch) {
+      addPhraseTerm(bestMatch.lemma);
+    }
+
+    try {
+      await findPhraseMatches(artInfo ? artInfo.remainder : q, seen);
+    } catch (e) {
+      console.warn("Phrase match lookup failed:", e);
+      phraseMatches.value = [];
+    }
+    if (gen !== searchGen) {
+      phraseMatches.value = [];
+      return;
+    }
+  } catch (err) {
+    console.error("Search failed:", err);
+    if (gen === searchGen) {
+      searchError.value = true;
+      results.value = [];
+      suggestions.value = [];
+      phraseMatches.value = [];
+    }
+  } finally {
+    if (gen === searchGen) {
+      loading.value = false;
     }
   }
-
-  for (const r of artMismatch) {
-    if (!seen.has(r.file)) { seen.add(r.file); res.push(r); }
-  }
-
-  for (const r of lemmaRest) {
-    if (!seen.has(r.file)) {
-      seen.add(r.file);
-      res.push(r);
-    }
-  }
-
-  for (const r of enRest) {
-    if (!seen.has(r.file)) {
-      seen.add(r.file);
-      res.push(r);
-    }
-  }
-
-  if (gen !== searchGen) return;
-  results.value = res;
-
-  if (res.length <= 2 && q.length >= 3) {
-    const sugQ = artInfo ? artInfo.remainder : q;
-    const resultFiles = new Set(res.map((r) => r.file));
-    const raw = await getSuggestions(sugQ);
-    suggestions.value = raw.filter((s) => !resultFiles.has(s.file));
-  } else {
-    suggestions.value = [];
-  }
-
-  if (gen !== searchGen) return;
-  const bestMatch = lemmaExact[0] || (artMatch[0] || artMismatch[0]) || formHits[0];
-  if (bestMatch) {
-    addPhraseTerm(bestMatch.lemma);
-  }
-
-  await findPhraseMatches(artInfo ? artInfo.remainder : q, seen);
-  if (gen !== searchGen) {
-    phraseMatches.value = [];
-    return;
-  }
-  loading.value = false;
 }
 
 function addPhraseTerm(lemma: string) {
@@ -816,6 +846,7 @@ watch(searchQuery, (q) => {
   if (debounceTimer) clearTimeout(debounceTimer);
   const trimmed = q.trim();
   const gen = ++searchGen;
+  searchError.value = false;
   if (!trimmed || (trimmed.length < 2 && trimmed.toLowerCase() !== "i")) {
     if (!trimmed) {
       if (window.location.pathname.startsWith('/search/')) {
