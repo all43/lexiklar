@@ -731,14 +731,17 @@ mark.example-highlight {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
-/* Tabbar transition on iOS when keyboard appears */
+/* Tabbar transition on iOS when keyboard appears or search is active */
 .ios .views > .toolbar.tabbar {
   transition: transform 0.25s cubic-bezier(0.36, 0.66, 0.04, 1), opacity 0.2s ease;
 }
-.keyboard-open .ios .views > .toolbar.tabbar {
-  transform: translate3d(0, calc(100% + var(--f7-safe-area-bottom, 0px)), 0) !important;
-  opacity: 0;
-  pointer-events: none;
+.keyboard-open .views > .toolbar.tabbar,
+.page-searchbar-bottom:has(.searchbar-enabled) ~ .toolbar.tabbar,
+.views:has(.page-searchbar-bottom .searchbar-enabled) > .toolbar.tabbar,
+.views:has(.searchbar-enabled) > .toolbar.tabbar {
+  transform: translate3d(0, calc(100% + var(--f7-safe-area-bottom, 0px) + 20px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* iOS: position searchbar with a clean 12px floating gap above the tab bar */
@@ -748,7 +751,9 @@ mark.example-highlight {
   height: auto !important;
   transition: bottom 0.25s cubic-bezier(0.36, 0.66, 0.04, 1), padding 0.25s ease;
 }
-.keyboard-open .ios .searchbar-bottom-toolbar {
+.keyboard-open .searchbar-bottom-toolbar,
+.ios .searchbar-bottom-toolbar.searchbar-enabled,
+.ios .searchbar-bottom-toolbar:has(.searchbar-enabled) {
   bottom: 0px !important;
   padding: 4px 0 6px !important;
 }
@@ -766,7 +771,9 @@ mark.example-highlight {
 .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
   clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + 78px) 0);
 }
-.keyboard-open .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
+.keyboard-open .searchbar-bottom-toolbar > .searchbar-backdrop,
+.ios .searchbar-bottom-toolbar.searchbar-enabled > .searchbar-backdrop,
+.ios .searchbar-bottom-toolbar:has(.searchbar-enabled) > .searchbar-backdrop {
   clip-path: inset(0 0 60px 0) !important;
 }
 
@@ -780,7 +787,8 @@ mark.example-highlight {
   --f7-page-subnavbar-offset: 0px;
   --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 24px);
 }
-.keyboard-open .page.page-searchbar-bottom > .page-content {
+.keyboard-open .page.page-searchbar-bottom > .page-content,
+.page.page-searchbar-bottom:has(.searchbar-enabled) > .page-content {
   --f7-page-content-extra-padding-bottom: 64px !important;
 }
 /* Proper Gestalt proximity: header stays closer to its content than to the element above */

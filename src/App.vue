@@ -57,14 +57,17 @@ onMounted(() => {
   if (!isWeb) {
     Keyboard.addListener("keyboardWillShow", () => {
       document.documentElement.classList.add("keyboard-open");
+      document.body.classList.add("keyboard-open");
     });
     Keyboard.addListener("keyboardWillHide", () => {
       document.documentElement.classList.remove("keyboard-open");
+      document.body.classList.remove("keyboard-open");
     });
   } else if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", () => {
       const isKeyboard = window.visualViewport!.height < window.innerHeight - 100;
       document.documentElement.classList.toggle("keyboard-open", isKeyboard);
+      document.body.classList.toggle("keyboard-open", isKeyboard);
     });
   }
 
