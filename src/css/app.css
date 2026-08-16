@@ -762,10 +762,13 @@ mark.example-highlight {
   --f7-page-subnavbar-offset: 0px;
   --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 24px);
 }
-/* Tighten excessive top margin for first element below navbar/subnavbar */
+/* Proper Gestalt proximity: header stays closer to its content than to the element above */
+.block-title {
+  margin-bottom: 6px !important;
+}
 .page-content > .block-title:first-of-type,
 .page-content > .block:first-of-type {
-  margin-top: 12px;
+  margin-top: 18px;
 }
 .page-content > .list:first-of-type {
   margin-top: 8px;
