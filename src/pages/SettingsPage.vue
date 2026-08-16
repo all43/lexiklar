@@ -117,7 +117,7 @@
     <f7-list inset strong-ios outline-ios>
       <f7-list-item>
         <template #title>
-          <f7-link external href="privacy.html" target="_blank">{{ t('settings.privacyPolicy') }}</f7-link>
+          <f7-link external href="/privacy.html" target="_blank">{{ t('settings.privacyPolicy') }}</f7-link>
         </template>
       </f7-list-item>
       <f7-list-item
