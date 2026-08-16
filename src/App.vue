@@ -33,6 +33,7 @@ import { initTheme } from "./js/theme.js";
 import { t } from "./js/i18n.js";
 import { Capacitor } from "@capacitor/core";
 import { SplashScreen } from '@capacitor/splash-screen';
+import { Keyboard } from "@capacitor/keyboard";
 import { App as CapApp, type URLOpenListenerEvent } from "@capacitor/app";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt.vue";
 import AppUpdatePrompt from "./components/AppUpdatePrompt.vue";
@@ -51,6 +52,21 @@ const f7params = {
 onMounted(() => {
   initTheme();
   SplashScreen.hide();
+
+  // Keyboard open/hide state detection
+  if (!isWeb) {
+    Keyboard.addListener("keyboardWillShow", () => {
+      document.documentElement.classList.add("keyboard-open");
+    });
+    Keyboard.addListener("keyboardWillHide", () => {
+      document.documentElement.classList.remove("keyboard-open");
+    });
+  } else if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => {
+      const isKeyboard = window.visualViewport!.height < window.innerHeight - 100;
+      document.documentElement.classList.toggle("keyboard-open", isKeyboard);
+    });
+  }
 
   // Deep link: switch to favorites tab if landing on /favorites/
   if (isWeb && window.location.pathname === "/favorites/") {

@@ -731,11 +731,26 @@ mark.example-highlight {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
+/* Tabbar transition on iOS when keyboard appears */
+.ios .views > .toolbar.tabbar {
+  transition: transform 0.25s cubic-bezier(0.36, 0.66, 0.04, 1), opacity 0.2s ease;
+}
+.keyboard-open .ios .views > .toolbar.tabbar {
+  transform: translate3d(0, calc(100% + var(--f7-safe-area-bottom, 0px)), 0) !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* iOS: position searchbar with a clean 12px floating gap above the tab bar */
 .ios .searchbar-bottom-toolbar {
   padding: 4px 0 10px;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + 12px);
   height: auto !important;
+  transition: bottom 0.25s cubic-bezier(0.36, 0.66, 0.04, 1), padding 0.25s ease;
+}
+.keyboard-open .ios .searchbar-bottom-toolbar {
+  bottom: 0px !important;
+  padding: 4px 0 6px !important;
 }
 
 /* Backdrop: escape subnavbar to cover viewport, clip away bottom bar area */
@@ -751,6 +766,9 @@ mark.example-highlight {
 .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
   clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + 78px) 0);
 }
+.keyboard-open .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
+  clip-path: inset(0 0 60px 0) !important;
+}
 
 /* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is focused */
 .ios .searchbar-input-wrap:has(input:focus) {
@@ -761,6 +779,9 @@ mark.example-highlight {
 .page.page-searchbar-bottom > .page-content {
   --f7-page-subnavbar-offset: 0px;
   --f7-page-content-extra-padding-bottom: calc(var(--f7-tabbar-icons-height) + 24px);
+}
+.keyboard-open .page.page-searchbar-bottom > .page-content {
+  --f7-page-content-extra-padding-bottom: 64px !important;
 }
 /* Proper Gestalt proximity: header stays closer to its content than to the element above */
 .block-title {
