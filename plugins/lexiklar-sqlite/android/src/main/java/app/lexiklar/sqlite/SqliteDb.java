@@ -15,14 +15,14 @@ import java.util.List;
 public class SqliteDb {
     private SQLiteDatabase db;
 
-    public void open(String path, boolean readOnly) {
+    public synchronized void open(String path, boolean readOnly) {
         int flags = readOnly
                 ? SQLiteDatabase.OPEN_READONLY
                 : SQLiteDatabase.OPEN_READWRITE;
         db = SQLiteDatabase.openDatabase(path, null, flags);
     }
 
-    public JSONArray query(String sql, String[] params) throws Exception {
+    public synchronized JSONArray query(String sql, String[] params) throws Exception {
         if (db == null) throw new IllegalStateException("Database is not open");
 
         JSONArray rows = new JSONArray();
@@ -56,7 +56,7 @@ public class SqliteDb {
         return rows;
     }
 
-    public int execute(String sql, boolean transaction) throws Exception {
+    public synchronized int execute(String sql, boolean transaction) throws Exception {
         if (db == null) throw new IllegalStateException("Database is not open");
 
         if (transaction) {
@@ -120,7 +120,7 @@ public class SqliteDb {
         return statements;
     }
 
-    public void close() {
+    public synchronized void close() {
         if (db != null) {
             db.close();
             db = null;
