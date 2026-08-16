@@ -45,9 +45,9 @@ export async function initNativeDb(skipBundledCheck = false): Promise<void> {
         (result.rows[0]?.value as string | undefined) ?? 0
       ).getTime();
 
-      // Bundle is same age or newer → Library copy is redundant, drop it.
-      // Library is strictly newer → it has OTA patches post-bundle, keep it.
-      if (bundledBuiltAt >= libraryBuiltAt) {
+      // Bundle is strictly newer → app binary was updated with a newer DB than in storage, drop old copy.
+      // Library is same age or newer → keep the current copy (avoids redundant 127MB re-copying on Android).
+      if (!isNaN(bundledBuiltAt) && !isNaN(libraryBuiltAt) && bundledBuiltAt > libraryBuiltAt) {
         await LexiklarSqlite.close();
         await LexiklarSqlite.deleteDatabase({ path: DB_FILE });
         await LexiklarSqlite.open({ path: DB_FILE, readOnly: false });
