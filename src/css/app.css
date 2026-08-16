@@ -707,14 +707,32 @@ mark.example-highlight {
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* Compact, well-proportioned tabbar on Android and iOS */
+.md {
+  --f7-tabbar-icons-height: 64px;
+}
+.md .tabbar i.icon + .tabbar-label,
+.md .tabbar-icons i.icon + .tabbar-label {
+  margin-top: 4px;
+}
+.md .tabbar-icons .tab-link,
+.md .tabbar-icons .link {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.ios {
+  --f7-tabbar-icons-height: 64px;
+}
+
 /* Bottom search bar: flip subnavbar from top to bottom */
 .searchbar-bottom-toolbar {
   top: auto !important;
   bottom: calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom));
 }
-/* Extra padding in iOS liquid glass mode where tab bar floats */
+/* Refined spacing in iOS liquid glass mode where tab bar floats */
 .ios .searchbar-bottom-toolbar {
-  padding: 8px 0 20px;
+  padding: 4px 0 6px;
   height: auto !important;
 }
 /* Backdrop: escape subnavbar to cover viewport, clip away bottom bar area.
@@ -729,9 +747,9 @@ mark.example-highlight {
   height: auto;
   clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height)) 0);
 }
-/* iOS adds padding: 8px 0 20px to the toolbar → 28px extra to clip */
+/* iOS adds padding: 4px 0 6px to the toolbar → 10px extra to clip */
 .ios .searchbar-bottom-toolbar > .searchbar-backdrop {
-  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) + 28px) 0);
+  clip-path: inset(0 0 calc(var(--f7-tabbar-icons-height) + var(--f7-safe-area-bottom) + var(--f7-subnavbar-height) + 10px) 0);
 }
 /* Prevent F7 touch-highlight from scaling the input wrap while the searchbar is
    focused — the 1.05x scale visually shifts the cursor (GPU compositor renders one
