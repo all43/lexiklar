@@ -19,24 +19,47 @@ English (U.K.) is the display localization for **all British-English storefronts
 
 To activate: add the en-GB localisation in App Store Connect and copy content from `store/ios/en-GB/`.
 
-## Current keyword strings (iOS)
+## Current metadata (iOS)
 
-All three locales have zero keyword overlap to maximise total coverage.
+| Field | en-US (global) | en-GB (UK + DE) | de-DE (DE) |
+|---|---|---|---|
+| Name (30) | `Lexiklar: German Dictionary` | same as en-US | `Lexiklar: Der Die Das Artikel` |
+| Subtitle (30) | `Der Die Das, Verbs & Grammar` | same as en-US | `Grammatik & Wörterbuch offline` |
 
-**en-US (98/100)** — targets English-speaking learners (US, UK, Australia…)
+Name and subtitle carry far more ranking weight than the keyword field. Deliberate overlaps: en-GB mirrors en-US so the brand reads the same in UK English; de-DE repeats `der die das` and `offline` because they are the two biggest relevant terms in the DE storefront and rank better from the primary locale's name/subtitle. Keyword fields have zero overlap within each storefront.
+
+**en-US (97/100)** — indexed in every storefront
 ```
-offline,declension,conjugation,vocabulary,verbs,learn,nouns,gender,translation,adjectives,cases,B1
+offline,declension,conjugation,vocabulary,learn,nouns,gender,articles,adjectives,cases,english,B1
 ```
 
 **de-DE (100/100)** — German terms only; en-US primary already covers English terms globally
 ```
-Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Genus,Adjektive,Phrasen,Aussprache,Kasus,Sätze
+Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Genus,Adjektive,Englisch,Aussprache,Kasus,Sätze
 ```
 
-**en-GB (97/100)** — also indexed across all British-English storefronts (UK, AU, IE, NZ, IN) **and** Germany; all terms absent from en-US
+**en-GB (99/100)** — also indexed across all British-English storefronts (UK, AU, IE, NZ, IN) **and** Germany; all terms absent from en-US
 ```
-language,study,phrases,trainer,pronunciation,articles,examples,sentences,fluency,wiktionary,A2,B2
+language,study,phrases,trainer,pronunciation,accusative,examples,sentences,fluency,wiktionary,A2,B2
 ```
+
+**es-MX (96/100)** — indexed in the US storefront alongside en-US, so it holds English learner terms absent from en-US (overlap with en-GB is fine: they share no storefront)
+```
+dative,accusative,subjunctive,prepositions,pronouns,genitive,examples,sentences,wiktionary,A2,B2
+```
+
+## Round 4 (2026-11-03): name field + der/die/das
+
+Zero organic downloads. ASOMobile exports (`aso/*.xlsx`, 2026-08-06) showed:
+- **US**: ranked only for `german dictionary` #29 (SAP 25), `german dictionary offline` #34, `german conjugation` #98. Rank 29 gets essentially no taps.
+- **DE**: #16 for `german declension` with only 18 competing apps, #31 of 32 for `german gender`, #52 of 60 for `german nouns`. Sitting near the bottom with almost no competition points to a weak relevance signal, not to competition.
+- The iOS name was just `Lexiklar`, so the highest-weight field carried no searchable term (Android already used `Lexiklar: German Dictionary`).
+- Biggest relevant DE terms: `offline` (SAP 61), `der die das` (SAP 44; ASOMobile flags it BRAND because an app uses it as its name, but it is the generic name for German articles), `englisch` (27), `grammatik` (15). `vokabeltrainer` (29) skipped: Lexiklar is not a flashcard trainer, so those searchers would not convert.
+- US head terms `dictionary` (60), `german` (32), `grammar` (30) now sit in name/subtitle.
+
+Changes: iOS name gained `German Dictionary` / `Der Die Das Artikel`; subtitles lead with der/die/das; `verbs` moved from keywords to subtitle; `translation` (Lexiklar is not a sentence translator) and `Phrasen` dropped for `articles`, `english` and `Englisch`; `articles` moved from en-GB/es-MX to en-US (global) and replaced there with `accusative`/`genitive`. Descriptions rewritten around one page per word, inflected-form search, false friends, confusable pairs and the grammar guides. Android short descriptions and the DE title follow the same angle.
+
+**Re-check ranks about 4 weeks after the release that ships this metadata** (ASOMobile, same keyword list) before changing anything else.
 
 ## What was changed and why (2026-06-03)
 
@@ -51,7 +74,7 @@ language,study,phrases,trainer,pronunciation,articles,examples,sentences,fluency
 - en-GB: `learner` → `trainer` (`learn` in en-US already covers `learner`/`learning` via Apple's stemmer, so that slot was redundant; "german trainer" is a real search). `IPA` (too niche — `pronunciation` already covers the intent) → `A2`.
 - Net level coverage: A2 (en-GB) · B1 (en-US, global) · B2 (en-GB). `A1` deliberately skipped — highest raw volume but most saturated and the weakest fit for a declension/conjugation reference. `GCSE` rejected — UK-only, revision-platform intent, no German dictionary/grammar apps target it.
 
-**Total unique keyword coverage: 295 chars across 3 locales with zero overlap.**
+**Coverage after round 3: 295 chars across 3 locales with zero overlap.**
 
 ## How to verify keyword volume
 
