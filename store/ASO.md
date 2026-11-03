@@ -28,25 +28,39 @@ To activate: add the en-GB localisation in App Store Connect and copy content fr
 
 Name and subtitle carry far more ranking weight than the keyword field. Deliberate overlaps: en-GB mirrors en-US so the brand reads the same in UK English; de-DE repeats `der die das` and `offline` because they are the two biggest relevant terms in the DE storefront and rank better from the primary locale's name/subtitle. Keyword fields have zero overlap within each storefront.
 
-**en-US (97/100)** — indexed in every storefront
+**en-US (99/100)** — indexed in every storefront; only terms with measured demand (see round 5)
 ```
-offline,declension,conjugation,vocabulary,learn,nouns,gender,articles,adjectives,cases,english,B1
-```
-
-**de-DE (100/100)** — German terms only; en-US primary already covers English terms globally
-```
-Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Genus,Adjektive,Englisch,Aussprache,Kasus,Sätze
+offline,translator,vocabulary,conjugation,pronunciation,english,articles,finder,cases,learn,phrases
 ```
 
-**en-GB (99/100)** — also indexed across all British-English storefronts (UK, AU, IE, NZ, IN) **and** Germany; all terms absent from en-US
+**de-DE (98/100)** — German terms only; en-US primary already covers English terms globally. `Finder` repeats en-US on purpose: keywords combine only within one locale, so `Artikel` (name) + `Finder` must both be in de-DE to match "artikel finder".
 ```
-language,study,phrases,trainer,pronunciation,accusative,examples,sentences,fluency,wiktionary,A2,B2
+Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Finder,Adjektive,Englisch,Aussprache,Kasus,B1
 ```
 
-**es-MX (96/100)** — indexed in the US storefront alongside en-US, so it holds English learner terms absent from en-US (overlap with en-GB is fine: they share no storefront)
+**en-GB (93/100)** — also indexed across all British-English storefronts (UK, AU, IE, NZ, IN) **and** Germany; all terms absent from en-US. Holds the low-demand grammar terms dropped from en-US.
 ```
-dative,accusative,subjunctive,prepositions,pronouns,genitive,examples,sentences,wiktionary,A2,B2
+GCSE,declension,gender,nouns,adjectives,language,study,examples,sentences,wiktionary,A2,B1,B2
 ```
+
+**es-MX (92/100)** — indexed in the US storefront alongside en-US, so it holds English learner terms absent from en-US (overlap with en-GB is fine: they share no storefront)
+```
+words,declension,gender,nouns,adjectives,telc,wiktionary,dative,accusative,genitive,A2,B1,B2
+```
+
+## Round 5 (2026-11-03): free autocomplete research
+
+`npx tsx scripts/aso-research.ts --country us|gb|de` (terms in `config/aso-terms.json`, reports in `reports/aso-*`). It scores each term by how few characters must be typed before Apple's App Store autocomplete suggests it (0 = never suggested even when fully typed), does the same against Google autocomplete for web demand, and reads competition plus Lexiklar's position from the iTunes Search API. `--discover "seed "` lists what Apple suggests after a seed. Caveat: Apple's suggestions include app names, so brand-like terms (`wiktionary`, `der die das …`) score high partly because apps are called that.
+
+Store scores (US / UK / DE):
+- **Strong, now in name/subtitle**: `german dictionary` 88/88/88, `der die das` 82/82/82, `der die das artikel` DE 89, `wörterbuch` DE 90, `offline` DE 86, `grammatik` DE 67.
+- **Strong, added to keywords**: `german translator` 82/88/–, `german vocabulary` 59/76/88, `german pronunciation` 65/0/65, `german article finder` 62/–/67 (only 32 apps in DE), `artikel finder` DE 71, `german conjugation` 61/61/61, `german phrases` US 50, `german cases` US/DE 33 (Lexiklar #27 of 46 in DE).
+- **Dead (0 in every tested storefront)**: `german declension`, `german gender`, `german articles` (US/UK), `german nouns`, `german adjectives`, `german b1/a2/b2` (US/UK), `german trainer`, `dative`, `accusative`, `genus`. Moved out of en-US into en-GB/es-MX, where slots are cheap.
+- **Low competition, keep**: `deklination` DE 73 with only 37 apps (Lexiklar already #17), `kasus` (19 apps, Lexiklar #12).
+- `gcse german` UK 55 with weak competition, so `GCSE` (rejected in round 3) is now in en-GB.
+- `translator` added despite round 4 dropping `translation`: demand is high everywhere, and single-word lookups are what Lexiklar does. `vokabeltrainer` (DE 86) and `german flashcards` (US 59) still skipped: no flashcard feature.
+
+At research time the live listing still had the old name, and Lexiklar did not appear in the top 200 iTunes results for any head term.
 
 ## Round 4 (2026-11-03): name field + der/die/das
 
@@ -78,4 +92,4 @@ Changes: iOS name gained `German Dictionary` / `Der Die Das Artikel`; subtitles 
 
 ## How to verify keyword volume
 
-Per-term search volume is not visible in App Store Connect's metadata editor. The authoritative source is **Apple Search Ads → Search Popularity** (0–100 score per term, free with an ASA account) or a third-party tool (AppTweak, Sensor Tower, MobileAction). Check `b1`, `a2`, `a1`, `trainer`, `gcse` there before any future swaps.
+Per-term search volume is not visible in App Store Connect's metadata editor. The authoritative source is **Apple Search Ads → Search Popularity** (0–100 score per term, free with an ASA account) or a third-party tool (AppTweak, Sensor Tower, MobileAction). For a free approximation, run `scripts/aso-research.ts` (round 5).
