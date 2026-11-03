@@ -164,6 +164,8 @@ const locales: Record<LocaleKey, TranslationMap> = {
     "settings.dataSourcesFooter": "Dictionary content \u00A9 Wiktionary contributors, CC\u00A0BY-SA\u00A04.0, extracted via Kaikki.org. Frequency data: Leipzig Corpora, SUBTLEX-DE (Brysbaert et al. 2011), OpenSubtitles.",
 
     "settings.privacyPolicy": "Privacy Policy",
+    "settings.rateApp": "Rate Lexiklar",
+    "settings.rateAppFailed": "Could not open the store",
 
     // About & Updates
     "settings.about": "About",
@@ -608,6 +610,8 @@ const locales: Record<LocaleKey, TranslationMap> = {
     "settings.dataSourcesFooter": "W\u00F6rterbuchinhalt \u00A9 Wiktionary-Autoren, CC\u00A0BY-SA\u00A04.0, extrahiert \u00FCber Kaikki.org. Frequenzdaten: Leipzig-Korpora, SUBTLEX-DE (Brysbaert et al. 2011), OpenSubtitles.",
 
     "settings.privacyPolicy": "Datenschutzerkl\u00E4rung",
+    "settings.rateApp": "Lexiklar bewerten",
+    "settings.rateAppFailed": "Store konnte nicht ge\u00F6ffnet werden",
 
     // About & Updates
     "settings.about": "Info",

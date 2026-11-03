@@ -23,6 +23,9 @@ project(':capacitor-share').projectDir = new File('../node_modules/.pnpm/@capaci
 include ':capacitor-splash-screen'
 project(':capacitor-splash-screen').projectDir = new File('../node_modules/.pnpm/@capacitor+splash-screen@8.0.1_@capacitor+core@8.2.0/node_modules/@capacitor/splash-screen/android')
 
+include ':capawesome-capacitor-app-review'
+project(':capawesome-capacitor-app-review').projectDir = new File('../node_modules/.pnpm/@capawesome+capacitor-app-review@8.1.0_@capacitor+core@8.2.0/node_modules/@capawesome/capacitor-app-review/android')
+
 include ':capawesome-capacitor-live-update'
 project(':capawesome-capacitor-live-update').projectDir = new File('../node_modules/.pnpm/@capawesome+capacitor-live-update@8.2.1_@capacitor+core@8.2.0/node_modules/@capawesome/capacitor-live-update/android')
 

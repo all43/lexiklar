@@ -23,6 +23,7 @@ export const SEARCH_BAR_POSITION_KEY = "lexiklar_search_position";
 export const AUTO_CHECK_UPDATES_KEY = "lexiklar_auto_check_updates";
 export const LAST_UPDATE_CHECK_KEY = "lexiklar_last_update_check";
 export const SHOW_GRAMMAR_TAGS_KEY = "lexiklar_show_grammar_tags";
+export const REVIEW_STATE_KEY = "lexiklar_review_state";
 
 export type SearchBarPosition = "auto" | "top" | "bottom";
 
@@ -40,6 +41,7 @@ const KEYS = [
   AUTO_CHECK_UPDATES_KEY,
   LAST_UPDATE_CHECK_KEY,
   SHOW_GRAMMAR_TAGS_KEY,
+  REVIEW_STATE_KEY,
 ] as const;
 
 /**

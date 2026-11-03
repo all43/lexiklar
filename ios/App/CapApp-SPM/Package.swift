@@ -19,6 +19,7 @@ let package = Package(
         .package(name: "CapacitorPreferences", path: "../../../node_modules/.pnpm/@capacitor+preferences@8.0.1_@capacitor+core@8.2.0/node_modules/@capacitor/preferences"),
         .package(name: "CapacitorShare", path: "../../../node_modules/.pnpm/@capacitor+share@8.0.1_@capacitor+core@8.2.0/node_modules/@capacitor/share"),
         .package(name: "CapacitorSplashScreen", path: "../../../node_modules/.pnpm/@capacitor+splash-screen@8.0.1_@capacitor+core@8.2.0/node_modules/@capacitor/splash-screen"),
+        .package(name: "CapawesomeCapacitorAppReview", path: "../../../node_modules/.pnpm/@capawesome+capacitor-app-review@8.1.0_@capacitor+core@8.2.0/node_modules/@capawesome/capacitor-app-review"),
         .package(name: "CapawesomeCapacitorLiveUpdate", path: "../../../node_modules/.pnpm/@capawesome+capacitor-live-update@8.2.1_@capacitor+core@8.2.0/node_modules/@capawesome/capacitor-live-update"),
         .package(name: "LexiklarSqlite", path: "../../../node_modules/.pnpm/lexiklar-sqlite@file+plugins+lexiklar-sqlite/node_modules/lexiklar-sqlite")
     ],
@@ -35,6 +36,7 @@ let package = Package(
                 .product(name: "CapacitorPreferences", package: "CapacitorPreferences"),
                 .product(name: "CapacitorShare", package: "CapacitorShare"),
                 .product(name: "CapacitorSplashScreen", package: "CapacitorSplashScreen"),
+                .product(name: "CapawesomeCapacitorAppReview", package: "CapawesomeCapacitorAppReview"),
                 .product(name: "CapawesomeCapacitorLiveUpdate", package: "CapawesomeCapacitorLiveUpdate"),
                 .product(name: "LexiklarSqlite", package: "LexiklarSqlite")
             ]

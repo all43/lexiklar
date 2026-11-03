@@ -439,6 +439,7 @@ import type { Word, Sense, VerbWord, NounWord, AdjectiveWord } from "../../types
 import type { Example } from "../../types/example.js";
 import type { SearchResult } from "../../types/search.js";
 import { navigateToWord } from "../utils/navigation.js";
+import { recordWordViewForReview } from "../utils/review-prompt.js";
 import { grammarTopics } from "../data/grammar-topics.js";
 import ShareButton from "../components/ShareButton.vue";
 
@@ -1025,6 +1026,8 @@ onMounted(async () => {
         const counts: Record<string, number> = JSON.parse(getCached(COUNTS_KEY) || "{}");
         counts[fileKey] = (counts[fileKey] || 0) + 1;
         setItem(COUNTS_KEY, JSON.stringify(counts));
+
+        recordWordViewForReview();
 
         // Track visited word for phrase discovery (timestamped)
         const lemma = file.includes("_") ? file.split("_")[0] : file;

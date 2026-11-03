@@ -115,6 +115,7 @@
 
     <f7-block-title>{{ t('settings.about') }}</f7-block-title>
     <f7-list inset strong-ios outline-ios>
+      <f7-list-item v-if="!isWeb" link="#" @click="rateApp" :title="t('settings.rateApp')" />
       <f7-list-item
         link="/privacy/"
         :title="t('settings.privacyPolicy')"
@@ -169,6 +170,7 @@ import { dbReady, dbDownloadNeeded } from "../utils/db-update-state.js";
 import { pendingAppUpdate, checkAppUpdate, downloadAndApplyAppUpdate, reloadApp as liveReloadApp, type AppUpdateInfo } from "../utils/live-update.js";
 import { BYTES_PER_KB, BYTES_PER_MB, FILE_SIZE_DECIMAL_PLACES } from "../utils/ui-constants.js";
 import { TOAST_AUTO_DISMISS_MS } from "../utils/time-constants.js";
+import { openStoreListing } from "../utils/review-prompt.js";
 
 function openGrammar() {
   f7.tab.show("#tab-search");
@@ -211,6 +213,12 @@ const updateProgress = ref(0);
 const appVersion = __APP_VERSION__;
 const appUpdateState = ref<"idle" | "available" | "downloading" | "ready" | "error">("idle");
 const isWeb = !Capacitor.isNativePlatform();
+
+function rateApp() {
+  openStoreListing().catch(() => {
+    f7.toast.create({ text: t("settings.rateAppFailed"), closeTimeout: TOAST_AUTO_DISMISS_MS, position: "center" }).open();
+  });
+}
 const dbCacheSize = ref<number | null>(null);
 
 const dbVersionDisplay = computed(() => {
