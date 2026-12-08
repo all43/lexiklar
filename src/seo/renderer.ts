@@ -5,6 +5,8 @@
  * Zero Node.js built-in imports so it runs cleanly in the Cloudflare Workers runtime.
  */
 
+import { getSeoStrings, type SeoLocale, type SeoStrings } from "./i18n";
+
 export const BASE_URL = "https://lexiklar.app";
 
 export interface SeoWordRow {
@@ -311,6 +313,25 @@ a:hover { text-decoration: underline; }
   gap: 6px;
 }
 .app-cta-btn:hover { background: var(--color-primary-hover); text-decoration: none; }
+.nav-actions { display: flex; align-items: center; gap: 8px; }
+.lang-switch {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.lang-switch a, .lang-switch span {
+  padding: 6px 8px;
+  text-decoration: none;
+  color: var(--color-text-secondary);
+}
+.lang-switch span.active {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.lang-switch a:hover { color: var(--color-primary); text-decoration: none; }
 .container { max-width: 820px; margin: 0 auto; padding: 20px 16px 60px; }
 .usp-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; font-size: 0.82rem; color: var(--color-text-secondary); }
 .usp-pill {
@@ -421,9 +442,13 @@ footer.page-footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid 
 // Shared Top Nav & Live Search Script
 // -------------------------------------------------------------
 
-function renderTopNav(encodedWordPath?: string): string {
+function renderTopNav(t: SeoStrings, locale: SeoLocale, encodedWordPath?: string): string {
   const appHref = encodedWordPath ? `lexiklar://word/${encodedWordPath}/` : "/";
-  const appLabel = encodedWordPath ? "App öffnen" : "App starten";
+  const appLabel = encodedWordPath ? t.openApp : t.launchApp;
+  const langToggle =
+    locale === "en"
+      ? `<div class="lang-switch" aria-label="Language"><span class="active">EN</span><a href="?lang=de" rel="nofollow" hreflang="de">DE</a></div>`
+      : `<div class="lang-switch" aria-label="Sprache"><a href="?lang=en" rel="nofollow" hreflang="en">EN</a><span class="active">DE</span></div>`;
   return `<header class="top-nav">
     <a href="/" class="brand-link">
       <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
@@ -431,20 +456,26 @@ function renderTopNav(encodedWordPath?: string): string {
     </a>
     <div class="nav-search">
       <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <input type="search" placeholder="Deutsches Wort suchen…" id="searchInput" autocomplete="off" aria-label="Deutsches Wort suchen" aria-autocomplete="list" aria-controls="searchDropdown">
+      <input type="search" placeholder="${escapeHtml(t.searchPlaceholder)}" id="searchInput" autocomplete="off" aria-label="${escapeHtml(t.searchAriaLabel)}" aria-autocomplete="list" aria-controls="searchDropdown">
       <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
     </div>
-    <a href="${appHref}" class="app-cta-btn" title="In der Lexiklar App öffnen">
-      <span>${appLabel}</span>
-    </a>
+    <div class="nav-actions">
+      ${langToggle}
+      <a href="${appHref}" class="app-cta-btn" title="${escapeHtml(t.openAppTitle)}">
+        <span>${escapeHtml(appLabel)}</span>
+      </a>
+    </div>
   </header>`;
 }
 
-const LIVE_SEARCH_SCRIPT = `<script>
+function renderLiveSearchScript(t: SeoStrings): string {
+  return `<script>
 (function() {
   var input = document.getElementById('searchInput');
   var dropdown = document.getElementById('searchDropdown');
   if (!input || !dropdown) return;
+  var emptyPrefix = ${JSON.stringify(t.searchEmptyPrefix)};
+  var emptySuffix = ${JSON.stringify(t.searchEmptySuffix)};
   var timer = null;
   var ctrl = null;
   var items = [];
@@ -469,7 +500,7 @@ const LIVE_SEARCH_SCRIPT = `<script>
     if (!items.length) {
       var empty = document.createElement('div');
       empty.className = 'search-empty';
-      empty.textContent = 'No instant match for "' + q + '" — press Enter for full search';
+      empty.textContent = emptyPrefix + q + emptySuffix;
       dropdown.appendChild(empty);
       dropdown.classList.add('open');
       return;
@@ -550,6 +581,7 @@ const LIVE_SEARCH_SCRIPT = `<script>
   });
 })();
 </script>`;
+}
 
 // -------------------------------------------------------------
 // Word Page Renderer
@@ -570,11 +602,13 @@ function renderConfusableTargetHref(other: string): string {
   return `/word/${encodeWordPath(path)}/`;
 }
 
-export function renderWordPage(wordRow: SeoWordRow): string {
+export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): string {
+  const t = getSeoStrings(locale);
   const data = JSON.parse(wordRow.data) as Record<string, unknown>;
   const exMap = JSON.parse(wordRow.examples || "{}") as Record<string, Record<string, unknown>>;
 
   const pos = wordRow.pos.toLowerCase();
+  const posLabel = t.posLabel(wordRow.pos);
   const posSlug = dbPosToSlug(wordRow.pos);
   const rawWord = String(data.word || wordRow.lemma);
   const article = String(data.article || wordRow.article || "");
@@ -589,21 +623,25 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   const firstGlossEn = String(senses[0]?.gloss_en || formatGlossEn(wordRow.gloss_en, 1) || "");
   const titleArticle = article ? `${article} ` : "";
 
-  let pageTitle = `${titleArticle}${rawWord} — Meaning, Declension & Conjugation | Lexiklar`;
+  let pageTitle = t.wordTitleDefault(`${titleArticle}${rawWord}`);
   if (pos === "noun") {
-    pageTitle = `${titleArticle}${rawWord}: Meaning, Gender & Declension (German) | Lexiklar`;
+    pageTitle = t.wordTitleNoun(`${titleArticle}${rawWord}`);
   } else if (pos === "verb") {
-    pageTitle = `${rawWord}: German Conjugation, Auxiliary & Meaning | Lexiklar`;
+    pageTitle = t.wordTitleVerb(rawWord);
   } else if (pos === "adjective") {
-    pageTitle = `${rawWord}: German Meaning, Comparative & Declension | Lexiklar`;
+    pageTitle = t.wordTitleAdj(rawWord);
   }
 
-  let metaDesc = `German ${pos} '${rawWord}'`;
-  if (article) metaDesc += ` (${article} ${rawWord}, plural ${String(data.plural_form || "—")})`;
-  if (firstGlossEn) metaDesc += `: ${firstGlossEn}.`;
-  if (pos === "noun") metaDesc += ` Full 4-case declension table, example sentences, and grammar rules.`;
-  if (pos === "verb") metaDesc += ` Full conjugation (Präsens, Präteritum, Perfekt), auxiliary verb, and examples.`;
-  metaDesc += ` 100% free, ad-free offline dictionary.`;
+  const metaDesc = t.wordMeta({
+    posLabel,
+    rawWord,
+    article,
+    plural: String(data.plural_form || "—"),
+    firstGlossEn,
+    pos,
+  });
+
+  const genderLabel = gender === "M" ? t.genderM : gender === "F" ? t.genderF : gender === "N" ? t.genderN : "";
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -612,9 +650,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
     inLanguage: "de",
     termCode: fileKey,
     description: firstGlossEn || undefined,
-    disambiguatingDescription: article
-      ? `${article} ${rawWord} (${gender === "M" ? "masculine" : gender === "F" ? "feminine" : "neuter"} noun)`
-      : undefined,
+    disambiguatingDescription: article && genderLabel ? `${article} ${rawWord} (${genderLabel})` : undefined,
     alternateName: data.plural_form || undefined,
   };
 
@@ -623,8 +659,8 @@ export function renderWordPage(wordRow: SeoWordRow): string {
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Lexiklar", item: BASE_URL },
-      { "@type": "ListItem", position: 2, name: "Wörterbuch", item: `${BASE_URL}/words/` },
-      { "@type": "ListItem", position: 3, name: pos.charAt(0).toUpperCase() + pos.slice(1), item: `${BASE_URL}/words/${posSlug}/` },
+      { "@type": "ListItem", position: 2, name: t.breadcrumbDictionary, item: `${BASE_URL}/words/` },
+      { "@type": "ListItem", position: 3, name: posLabel, item: `${BASE_URL}/words/${posSlug}/` },
       { "@type": "ListItem", position: 4, name: rawWord, item: canonicalUrl },
     ],
   };
@@ -637,7 +673,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   // Senses
   let sensesHtml = "";
   if (senses.length) {
-    sensesHtml = `<section class="senses-section"><h2 class="section-title">Bedeutungen &amp; Übersetzungen</h2>`;
+    sensesHtml = `<section class="senses-section"><h2 class="section-title">${escapeHtml(t.sensesHeading)}</h2>`;
     senses.forEach((s, idx) => {
       const senseNum = idx + 1;
       const glossEn = (s.gloss_en as string) || "";
@@ -646,7 +682,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
       const tags = (s.tags as string[]) || [];
 
       const tagsHtml = tags.length
-        ? `<div class="sense-tags">${tags.map((t) => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}</div>`
+        ? `<div class="sense-tags">${tags.map((tag) => `<span class="tag-pill">${escapeHtml(tag)}</span>`).join("")}</div>`
         : "";
 
       let exHtml = "";
@@ -698,8 +734,8 @@ export function renderWordPage(wordRow: SeoWordRow): string {
       : "";
     falseFriendHtml = `
       <div class="warning-card">
-        <div class="warning-card-title"><span>⚠️ Falscher Freund (False Friend Warning)</span></div>
-        <p class="warning-card-desc"><strong>${escapeHtml(rawWord)}</strong> does <em>not</em> mean <strong>&ldquo;${escapeHtml(ff.en_word)}&rdquo;</strong> in English!</p>
+        <div class="warning-card-title"><span>${escapeHtml(t.falseFriendTitle)}</span></div>
+        <p class="warning-card-desc">${t.falseFriendDesc(escapeHtml(rawWord), escapeHtml(ff.en_word))}</p>
         ${meaningsList}
       </div>`;
   }
@@ -711,7 +747,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
     if (cp.pairs?.length) {
       confusablePairHtml = `
         <div class="warning-card">
-          <div class="warning-card-title"><span>💡 Leicht zu verwechseln (Commonly Confused)</span></div>
+          <div class="warning-card-title"><span>${escapeHtml(t.confusableTitle)}</span></div>
           <p class="warning-card-desc"><strong>${escapeHtml(rawWord)}</strong> (${escapeHtml(cp.this_note)})</p>
           <div class="pair-grid">
             ${cp.pairs
@@ -746,11 +782,11 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 
     nounDeclHtml = `
       <section class="grammar-section">
-        <h2 class="section-title">Deklination (Cases &amp; Declension)</h2>
+        <h2 class="section-title">${escapeHtml(t.nounDeclHeading)}</h2>
         <div class="table-wrap">
-          <table class="grammar-table" aria-label="Deklinationstabelle">
+          <table class="grammar-table" aria-label="${escapeHtml(t.nounDeclHeading)}">
             <thead>
-              <tr><th scope="col">Fall</th><th scope="col">Singular</th><th scope="col">Plural</th></tr>
+              <tr><th scope="col">${escapeHtml(t.caseCol)}</th><th scope="col">${escapeHtml(t.singularCol)}</th><th scope="col">${escapeHtml(t.pluralCol)}</th></tr>
             </thead>
             <tbody>${rows}</tbody>
           </table>
@@ -778,15 +814,15 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 
     verbConjHtml = `
       <section class="grammar-section">
-        <h2 class="section-title">Konjugation (Conjugation)</h2>
+        <h2 class="section-title">${escapeHtml(t.verbConjHeading)}</h2>
         <div style="display:flex; gap:16px; margin-bottom:12px; font-size:0.9rem; flex-wrap:wrap;">
-          <div><strong>Hilfsverb:</strong> ${escapeHtml(data.auxiliary || "haben")}</div>
-          ${data.separable ? `<div><strong>Typ:</strong> trennbar (${escapeHtml(data.prefix)}|)</div>` : ""}
+          <div><strong>${escapeHtml(t.auxiliaryLabel)}</strong> ${escapeHtml(data.auxiliary || "haben")}</div>
+          ${data.separable ? `<div><strong>${escapeHtml(t.typeLabel)}</strong> ${escapeHtml(t.separableType)} (${escapeHtml(data.prefix)}|)</div>` : ""}
           ${c.participle2 ? `<div><strong>Partizip II:</strong> ${escapeHtml(c.participle2)}</div>` : ""}
         </div>
         <div class="table-wrap">
-          <table class="grammar-table" aria-label="Konjugationstabelle">
-            <thead><tr><th scope="col">Person</th><th scope="col">Präsens</th><th scope="col">Präteritum</th></tr></thead>
+          <table class="grammar-table" aria-label="${escapeHtml(t.verbConjHeading)}">
+            <thead><tr><th scope="col">${escapeHtml(t.personCol)}</th><th scope="col">Präsens</th><th scope="col">Präteritum</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
@@ -799,25 +835,25 @@ export function renderWordPage(wordRow: SeoWordRow): string {
     const stem = rawWord.replace(/(e|en|er|el)$/, "") || rawWord;
     adjDeclHtml = `
       <section class="grammar-section">
-        <h2 class="section-title">Deklination (Adjective Endings)</h2>
+        <h2 class="section-title">${escapeHtml(t.adjDeclHeading)}</h2>
         ${
           data.comparative || data.superlative
             ? `<div style="display:flex; gap:20px; margin-bottom:14px; font-size:0.95rem; flex-wrap:wrap;">
-                <div><strong>Positiv:</strong> ${escapeHtml(rawWord)}</div>
-                <div><strong>Komparativ:</strong> ${escapeHtml(data.comparative || "—")}</div>
-                <div><strong>Superlativ:</strong> ${escapeHtml(data.superlative || "—")}</div>
+                <div><strong>${escapeHtml(t.positiveLabel)}</strong> ${escapeHtml(rawWord)}</div>
+                <div><strong>${escapeHtml(t.comparativeLabel)}</strong> ${escapeHtml(data.comparative || "—")}</div>
+                <div><strong>${escapeHtml(t.superlativeLabel)}</strong> ${escapeHtml(data.superlative || "—")}</div>
               </div>`
             : ""
         }
         <div class="table-wrap">
-          <table class="grammar-table" aria-label="Adjektiv-Endungen">
+          <table class="grammar-table" aria-label="${escapeHtml(t.adjDeclHeading)}">
             <thead>
               <tr>
-                <th scope="col">Fall</th>
-                <th scope="col">Maskulin (der ...)</th>
-                <th scope="col">Feminin (die ...)</th>
-                <th scope="col">Neutrum (das ...)</th>
-                <th scope="col">Plural (die ...)</th>
+                <th scope="col">${escapeHtml(t.caseCol)}</th>
+                <th scope="col">${escapeHtml(t.mascCol)}</th>
+                <th scope="col">${escapeHtml(t.femCol)}</th>
+                <th scope="col">${escapeHtml(t.neutCol)}</th>
+                <th scope="col">${escapeHtml(t.plurCol)}</th>
               </tr>
             </thead>
             <tbody>
@@ -857,20 +893,20 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 
   const grammarGuidesHtml = `
     <section class="grammar-links-section" style="margin-top:28px;">
-      <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:10px;">Verwandte Grammatikthemen</h3>
+      <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:10px;">${escapeHtml(t.grammarHeading)}</h3>
       <div style="display:flex; flex-wrap:wrap; gap:8px;">
-        <a href="/grammar/cases/" class="usp-pill">Kasus (Cases Guide)</a>
-        <a href="/grammar/noun-gender/" class="usp-pill">Der, Die, Das Regeln</a>
-        <a href="/grammar/adjective-declension/" class="usp-pill">Adjektivdeklination</a>
-        <a href="/grammar/modal-verbs/" class="usp-pill">Modalverben</a>
-        <a href="/grammar/verb-prepositions/" class="usp-pill">Verben mit Präpositionen</a>
-        <a href="/words/false-friends/" class="usp-pill">Falsche Freunde Liste</a>
-        <a href="/words/confusable-pairs/" class="usp-pill">Leicht zu verwechseln</a>
+        <a href="/grammar/cases/" class="usp-pill">${escapeHtml(t.grammarCases)}</a>
+        <a href="/grammar/noun-gender/" class="usp-pill">${escapeHtml(t.grammarGender)}</a>
+        <a href="/grammar/adjective-declension/" class="usp-pill">${escapeHtml(t.grammarAdj)}</a>
+        <a href="/grammar/modal-verbs/" class="usp-pill">${escapeHtml(t.grammarModal)}</a>
+        <a href="/grammar/verb-prepositions/" class="usp-pill">${escapeHtml(t.grammarVerbPrep)}</a>
+        <a href="/words/false-friends/" class="usp-pill">${escapeHtml(t.grammarFalseFriends)}</a>
+        <a href="/words/confusable-pairs/" class="usp-pill">${escapeHtml(t.grammarConfusable)}</a>
       </div>
     </section>`;
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${t.htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -883,7 +919,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:type" content="article">
-  <meta property="og:locale" content="de_DE">
+  <meta property="og:locale" content="${t.ogLocale}">
   <meta property="og:image" content="${BASE_URL}/pwa-512x512.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
@@ -896,20 +932,20 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(encodedPath)}
+  ${renderTopNav(t, locale, encodedPath)}
 
   <main class="container">
     <div class="usp-bar">
-      <span class="usp-pill">✨ 100% Kostenlos</span>
-      <span class="usp-pill">🚫 Keine Werbung</span>
-      <span class="usp-pill">📶 Funktioniert Offline</span>
-      <span class="usp-pill">📱 Web, iOS, Android</span>
+      <span class="usp-pill">${escapeHtml(t.uspFree)}</span>
+      <span class="usp-pill">${escapeHtml(t.uspNoAds)}</span>
+      <span class="usp-pill">${escapeHtml(t.uspOffline)}</span>
+      <span class="usp-pill">${escapeHtml(t.uspPlatforms)}</span>
     </div>
 
     <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <a href="/">Startseite</a><span>&gt;</span>
-      <a href="/words/">Wörterbuch</a><span>&gt;</span>
-      <a href="/words/${escapeHtml(posSlug)}/">${escapeHtml(pos.charAt(0).toUpperCase() + pos.slice(1))}</a><span>&gt;</span>
+      <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
+      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <a href="/words/${escapeHtml(posSlug)}/">${escapeHtml(posLabel)}</a><span>&gt;</span>
       <strong>${escapeHtml(rawWord)}</strong>
     </nav>
 
@@ -921,11 +957,11 @@ export function renderWordPage(wordRow: SeoWordRow): string {
         ${ipa ? `<span class="word-ipa">${escapeHtml(ipa)}</span>` : ""}
       </div>
       <div class="word-badges">
-        <span class="badge badge-pos">${escapeHtml(pos)}</span>
-        ${gender ? `<span class="badge badge-pos">${gender === "M" ? "Maskulinum" : gender === "F" ? "Femininum" : "Neutrum"}</span>` : ""}
+        <span class="badge badge-pos">${escapeHtml(posLabel)}</span>
+        ${genderLabel ? `<span class="badge badge-pos">${escapeHtml(genderLabel)}</span>` : ""}
         ${data.frequency ? `<span class="badge badge-freq">#${escapeHtml(data.frequency)}</span>` : ""}
-        ${data.auxiliary ? `<span class="badge badge-aux">mit ${escapeHtml(data.auxiliary)}</span>` : ""}
-        ${data.separable ? `<span class="badge badge-sep">trennbar</span>` : ""}
+        ${data.auxiliary ? `<span class="badge badge-aux">${escapeHtml(t.auxPrefix)} ${escapeHtml(data.auxiliary)}</span>` : ""}
+        ${data.separable ? `<span class="badge badge-sep">${escapeHtml(t.separable)}</span>` : ""}
       </div>
     </div>
 
@@ -938,22 +974,22 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 
     <div class="offline-card">
       <div class="offline-info">
-        <h3 id="offlineHeading">Offline-Wörterbuch (100% Kostenlos)</h3>
-        <p>Nutze Lexiklar ohne Internet auf Reisen, im Flugzeug oder in der Bahn — komplett ohne Werbung.</p>
+        <h3 id="offlineHeading">${escapeHtml(t.offlineHeading)}</h3>
+        <p>${escapeHtml(t.offlineDesc)}</p>
       </div>
       <div class="offline-actions">
         <a href="https://apps.apple.com/app/id6761269667" class="btn-offline-action" target="_blank" rel="noopener"><span> iOS App</span></a>
         <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="btn-offline-action" target="_blank" rel="noopener"><span>Android App</span></a>
-        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline"><span>Web Offline-Modus</span></a>
+        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline"><span>${escapeHtml(t.webOfflineBtn)}</span></a>
       </div>
     </div>
 
     <div class="cta-banner">
-      <h2>Lerne Deutsch mit voller Grammatik-Tiefe</h2>
-      <p>Lexiklar erklärt Artikel, Kasus, Verben und typische Fehler ohne Werbung und ohne Abo. Funktioniert 100% offline auf deinem Smartphone und Tablet.</p>
+      <h2>${escapeHtml(t.ctaHeading)}</h2>
+      <p>${escapeHtml(t.ctaDesc)}</p>
       <div class="cta-buttons">
-        <a href="lexiklar://word/${encodedPath}/" class="cta-btn-white">In Lexiklar öffnen</a>
-        <a href="/" class="cta-btn-outline">Online-Wörterbuch nutzen</a>
+        <a href="lexiklar://word/${encodedPath}/" class="cta-btn-white">${escapeHtml(t.ctaOpenApp)}</a>
+        <a href="/" class="cta-btn-outline">${escapeHtml(t.ctaWebDict)}</a>
       </div>
     </div>
 
@@ -961,29 +997,29 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 
     <footer class="page-footer">
       <div class="footer-links">
-        <a href="/">Home</a>
-        <a href="/words/">Wörterbuch-Verzeichnis</a>
-        <a href="/words/false-friends/">Falsche Freunde</a>
-        <a href="/words/confusable-pairs/">Leicht zu verwechseln</a>
-        <a href="/grammar/">Grammatik-Übersicht</a>
-        <a href="/privacy.html">Datenschutz</a>
-        <a href="/support.html">Hilfe &amp; Kontakt</a>
+        <a href="/">${escapeHtml(t.footerHome)}</a>
+        <a href="/words/">${escapeHtml(t.footerDirectory)}</a>
+        <a href="/words/false-friends/">${escapeHtml(t.footerFalseFriends)}</a>
+        <a href="/words/confusable-pairs/">${escapeHtml(t.footerConfusable)}</a>
+        <a href="/grammar/">${escapeHtml(t.footerGrammar)}</a>
+        <a href="/privacy.html">${escapeHtml(t.footerPrivacy)}</a>
+        <a href="/support.html">${escapeHtml(t.footerSupport)}</a>
       </div>
-      <p>&copy; 2026 Lexiklar. 100% kostenlos und werbefrei. Alle Rechte vorbehalten.</p>
+      <p>${escapeHtml(t.footerCopyright)}</p>
     </footer>
   </main>
 
-  ${LIVE_SEARCH_SCRIPT}
+  ${renderLiveSearchScript(t)}
   <script>
     if ('caches' in window) {
       caches.open('lexiklar-db-version').then(function(c) {
         c.keys().then(function(keys) {
           if (keys.length > 0) {
             var h = document.getElementById('offlineHeading');
-            if (h) h.innerHTML = '⚡️ Offline-Datenbank im Browser aktiv';
+            if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
             var b = document.getElementById('btnWebOffline');
             if (b) {
-              b.innerHTML = 'Interaktive App starten';
+              b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
               b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
             }
           }
@@ -1002,55 +1038,53 @@ export function renderWordPage(wordRow: SeoWordRow): string {
 export function renderDirectoryIndex(
   posCounts: { pos: string; count: number }[],
   topWords: DirectoryWordSummary[],
+  locale: SeoLocale = "en",
 ): string {
+  const t = getSeoStrings(locale);
   const canonicalUrl = `${BASE_URL}/words/`;
-  const pageTitle = `German Dictionary Directory — 25,000+ Words with Grammar | Lexiklar`;
-  const metaDesc = `Browse 25,000+ German words with complete declension tables, verb conjugations, and article rules. 100% free, ad-free offline dictionary.`;
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${t.htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(pageTitle)}</title>
-  <meta name="description" content="${escapeHtml(metaDesc)}">
+  <title>${escapeHtml(t.dirTitle)}</title>
+  <meta name="description" content="${escapeHtml(t.dirMeta)}">
   <link rel="canonical" href="${canonicalUrl}">
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav()}
+  ${renderTopNav(t, locale)}
   <main class="container">
-    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">Deutsches Wörterbuch (Dictionary Directory)</h1>
-    <p style="color:var(--color-text-secondary); margin-bottom:24px;">
-      Über 25.000 deutsche Wörter mit vollständigen Deklinationstabellen, Konjugationen und Beispielsätzen. 100% kostenlos und werbefrei.
-    </p>
+    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.dirHeading)}</h1>
+    <p style="color:var(--color-text-secondary); margin-bottom:24px;">${escapeHtml(t.dirIntro)}</p>
 
-    <h2 class="section-title">Wortarten (Parts of Speech)</h2>
+    <h2 class="section-title">${escapeHtml(t.dirPosHeading)}</h2>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; margin-bottom:32px;">
       ${posCounts
         .map(
           (p) => `
         <div class="sense-item" style="margin-bottom:0;">
-          <a href="/words/${escapeHtml(dbPosToSlug(p.pos))}/" style="font-weight:700; font-size:1.1rem; display:block;">${escapeHtml(p.pos)}</a>
-          <span style="font-size:0.85rem; color:var(--color-text-secondary);">${p.count} Einträge</span>
+          <a href="/words/${escapeHtml(dbPosToSlug(p.pos))}/" style="font-weight:700; font-size:1.1rem; display:block;">${escapeHtml(t.posLabel(p.pos))}</a>
+          <span style="font-size:0.85rem; color:var(--color-text-secondary);">${escapeHtml(t.dirEntriesCount(p.count))}</span>
         </div>`,
         )
         .join("")}
     </div>
 
-    <h2 class="section-title">Spezielle Themen &amp; Fallen</h2>
+    <h2 class="section-title">${escapeHtml(t.dirSpecialHeading)}</h2>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; margin-bottom:36px;">
       <div class="warning-card" style="margin:0;">
-        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/false-friends/">⚠️ Falsche Freunde (False Friends)</a></h3>
-        <p style="font-size:0.88rem; color:var(--color-text-secondary);">Wörter wie <em>aktuell</em> (nicht &ldquo;actual&rdquo;) oder <em>Chef</em> (nicht &ldquo;chef&rdquo;).</p>
+        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/false-friends/">${escapeHtml(t.dirFalseFriendsTitle)}</a></h3>
+        <p style="font-size:0.88rem; color:var(--color-text-secondary);">${t.dirFalseFriendsDesc}</p>
       </div>
       <div class="warning-card" style="margin:0;">
-        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/confusable-pairs/">💡 Leicht zu verwechseln</a></h3>
-        <p style="font-size:0.88rem; color:var(--color-text-secondary);">Paare wie <em>kennen vs wissen</em> oder <em>liegen vs legen</em> im direkten Vergleich.</p>
+        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/confusable-pairs/">${escapeHtml(t.dirConfusableTitle)}</a></h3>
+        <p style="font-size:0.88rem; color:var(--color-text-secondary);">${t.dirConfusableDesc}</p>
       </div>
     </div>
 
-    <h2 class="section-title">Häufigste Wörter (Most Common German Words)</h2>
+    <h2 class="section-title">${escapeHtml(t.dirTopWordsHeading)}</h2>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
       ${topWords
         .map(
@@ -1065,7 +1099,7 @@ export function renderDirectoryIndex(
         .join("")}
     </div>
   </main>
-  ${LIVE_SEARCH_SCRIPT}
+  ${renderLiveSearchScript(t)}
 </body>
 </html>`;
 }
@@ -1076,20 +1110,23 @@ export function renderPosDirectoryPage(
   total: number,
   page: number,
   pageSize: number,
+  locale: SeoLocale = "en",
 ): string {
+  const t = getSeoStrings(locale);
   const posSlug = dbPosToSlug(pos);
-  const label = pos.charAt(0).toUpperCase() + pos.slice(1).toLowerCase();
+  const label = t.posLabel(pos);
+  const totalFormatted = total.toLocaleString(locale === "de" ? "de-DE" : "en-US");
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const canonicalUrl =
     page > 1 ? `${BASE_URL}/words/${posSlug}/?page=${page}` : `${BASE_URL}/words/${posSlug}/`;
-  const pageTitle = `German ${label}s (${total.toLocaleString("en-US")} Words)${page > 1 ? ` — Page ${page}` : ""} | Lexiklar`;
-  const metaDesc = `Browse ${total.toLocaleString("en-US")} German ${label.toLowerCase()} entries with meanings, grammar tables, and example sentences. 100% free, ad-free offline dictionary.`;
+  const pageTitle = t.posPageTitle(label, totalFormatted, page);
+  const metaDesc = t.posPageMeta(label, totalFormatted);
 
-  const prevLink = page > 1 ? `<a href="/words/${escapeHtml(posSlug)}/${page - 1 > 1 ? `?page=${page - 1}` : ""}" class="btn-offline-action">&larr; Previous</a>` : "";
-  const nextLink = page < totalPages ? `<a href="/words/${escapeHtml(posSlug)}/?page=${page + 1}" class="btn-offline-action">Next &rarr;</a>` : "";
+  const prevLink = page > 1 ? `<a href="/words/${escapeHtml(posSlug)}/${page - 1 > 1 ? `?page=${page - 1}` : ""}" class="btn-offline-action">${escapeHtml(t.prevPage)}</a>` : "";
+  const nextLink = page < totalPages ? `<a href="/words/${escapeHtml(posSlug)}/?page=${page + 1}" class="btn-offline-action">${escapeHtml(t.nextPage)}</a>` : "";
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${t.htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1099,15 +1136,15 @@ export function renderPosDirectoryPage(
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav()}
+  ${renderTopNav(t, locale)}
   <main class="container">
     <nav class="breadcrumbs">
-      <a href="/">Startseite</a><span>&gt;</span>
-      <a href="/words/">Wörterbuch</a><span>&gt;</span>
+      <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
+      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
       <strong>${escapeHtml(label)}</strong>
     </nav>
-    <h1 style="font-size:2rem; font-weight:800; margin-bottom:8px;">${escapeHtml(label)} (${total.toLocaleString("en-US")})</h1>
-    <p style="color:var(--color-text-secondary); margin-bottom:24px;">Page ${page} of ${totalPages}</p>
+    <h1 style="font-size:2rem; font-weight:800; margin-bottom:8px;">${escapeHtml(label)} (${escapeHtml(totalFormatted)})</h1>
+    <p style="color:var(--color-text-secondary); margin-bottom:24px;">${escapeHtml(t.posPageSubtitle(page, totalPages))}</p>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
       ${words
         .map(
@@ -1121,40 +1158,37 @@ export function renderPosDirectoryPage(
         )
         .join("")}
     </div>
-    ${prevLink || nextLink ? `<nav class="pagination" aria-label="Pagination">${prevLink}<span>Page ${page} / ${totalPages}</span>${nextLink}</nav>` : ""}
+    ${prevLink || nextLink ? `<nav class="pagination" aria-label="Pagination">${prevLink}<span>${escapeHtml(t.pageOf(page, totalPages))}</span>${nextLink}</nav>` : ""}
   </main>
-  ${LIVE_SEARCH_SCRIPT}
+  ${renderLiveSearchScript(t)}
 </body>
 </html>`;
 }
 
-export function renderFalseFriendsHub(words: FalseFriendEntry[]): string {
+export function renderFalseFriendsHub(words: FalseFriendEntry[], locale: SeoLocale = "en"): string {
+  const t = getSeoStrings(locale);
   const canonicalUrl = `${BASE_URL}/words/false-friends/`;
-  const pageTitle = `German False Friends List (Falsche Freunde) — Avoid Common Pitfalls | Lexiklar`;
-  const metaDesc = `Essential list of German-English false friends (Falsche Freunde). Avoid confusing aktuell with actual, Gift with gift, Chef with chef. Free grammar reference.`;
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${t.htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(pageTitle)}</title>
-  <meta name="description" content="${escapeHtml(metaDesc)}">
+  <title>${escapeHtml(t.ffHubTitle)}</title>
+  <meta name="description" content="${escapeHtml(t.ffHubMeta)}">
   <link rel="canonical" href="${canonicalUrl}">
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav()}
+  ${renderTopNav(t, locale)}
   <main class="container">
     <nav class="breadcrumbs">
-      <a href="/">Startseite</a><span>&gt;</span>
-      <a href="/words/">Wörterbuch</a><span>&gt;</span>
-      <strong>Falsche Freunde</strong>
+      <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
+      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <strong>${escapeHtml(t.ffHubBreadcrumb)}</strong>
     </nav>
-    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">⚠️ Falsche Freunde (German False Friends)</h1>
-    <p style="color:var(--color-text-secondary); margin-bottom:24px;">
-      German and English share many cognates, but beware of &ldquo;false friends&rdquo; (Falsche Freunde) — words that look or sound almost identical in both languages but have completely different meanings.
-    </p>
+    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.ffHubHeading)}</h1>
+    <p style="color:var(--color-text-secondary); margin-bottom:24px;">${escapeHtml(t.ffHubIntro)}</p>
     <div style="display:flex; flex-direction:column; gap:14px;">
       ${words
         .map(
@@ -1162,7 +1196,7 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[]): string {
         <div class="warning-card" style="margin:0;">
           <div class="warning-card-title">
             <a href="/word/${encodeWordPath(w.file)}/" style="font-size:1.15rem; color:var(--color-text);">${escapeHtml(w.lemma)}</a>
-            <span style="font-size:0.9rem; font-weight:normal;">&ne; English <strong>&ldquo;${escapeHtml(w.ff.en_word)}&rdquo;</strong></span>
+            <span style="font-size:0.9rem; font-weight:normal;">${escapeHtml(t.ffNotEnglish)} <strong>&ldquo;${escapeHtml(w.ff.en_word)}&rdquo;</strong></span>
           </div>
           <ul style="margin:8px 0 0 20px; font-size:0.92rem;">
             ${(w.ff.meanings || [])
@@ -1177,38 +1211,35 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[]): string {
         .join("")}
     </div>
   </main>
-  ${LIVE_SEARCH_SCRIPT}
+  ${renderLiveSearchScript(t)}
 </body>
 </html>`;
 }
 
-export function renderConfusablePairsHub(words: ConfusablePairEntry[]): string {
+export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: SeoLocale = "en"): string {
+  const t = getSeoStrings(locale);
   const canonicalUrl = `${BASE_URL}/words/confusable-pairs/`;
-  const pageTitle = `Commonly Confused German Words (Verwirrende Wörter) | Lexiklar`;
-  const metaDesc = `Direct comparison of easily confused German words: kennen vs wissen, liegen vs legen, anfangen vs beginnen. Clear usage explanations and examples.`;
 
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${t.htmlLang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(pageTitle)}</title>
-  <meta name="description" content="${escapeHtml(metaDesc)}">
+  <title>${escapeHtml(t.cpHubTitle)}</title>
+  <meta name="description" content="${escapeHtml(t.cpHubMeta)}">
   <link rel="canonical" href="${canonicalUrl}">
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav()}
+  ${renderTopNav(t, locale)}
   <main class="container">
     <nav class="breadcrumbs">
-      <a href="/">Startseite</a><span>&gt;</span>
-      <a href="/words/">Wörterbuch</a><span>&gt;</span>
-      <strong>Leicht zu verwechseln</strong>
+      <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
+      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <strong>${escapeHtml(t.cpHubBreadcrumb)}</strong>
     </nav>
-    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">💡 Leicht zu verwechselnde deutsche Wörter</h1>
-    <p style="color:var(--color-text-secondary); margin-bottom:24px;">
-      German learners often struggle with subtle distinctions between similar verbs and nouns. Here is a curated guide comparing confusing pairs side by side.
-    </p>
+    <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.cpHubHeading)}</h1>
+    <p style="color:var(--color-text-secondary); margin-bottom:24px;">${escapeHtml(t.cpHubIntro)}</p>
     <div style="display:flex; flex-direction:column; gap:16px;">
       ${words
         .map(
@@ -1234,7 +1265,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[]): string {
         .join("")}
     </div>
   </main>
-  ${LIVE_SEARCH_SCRIPT}
+  ${renderLiveSearchScript(t)}
 </body>
 </html>`;
 }

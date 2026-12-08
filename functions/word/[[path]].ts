@@ -7,6 +7,7 @@
  */
 
 import { renderWordPage, type SeoWordRow } from "../../src/seo/renderer";
+import { detectSeoLocale } from "../../src/seo/i18n";
 import { htmlResponse, withEdgeCache, type PagesContext } from "../../src/seo/cloudflare";
 
 function extractFileKey(params: PagesContext["params"]): string | null {
@@ -33,25 +34,31 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     return env.ASSETS.fetch(new URL("/", request.url));
   }
 
-  return withEdgeCache(context, async () => {
-    try {
-      const row = await env.SEO_DB!
-        .prepare(
-          "SELECT file, lemma, pos, gender, article, frequency, gloss_en, data, examples FROM seo_words WHERE file = ?",
-        )
-        .bind(fileKey)
-        .first<SeoWordRow>();
+  const { locale, fromQuery } = detectSeoLocale(request);
 
-      if (row) {
-        return htmlResponse(renderWordPage(row));
+  return withEdgeCache(
+    context,
+    async () => {
+      try {
+        const row = await env.SEO_DB!
+          .prepare(
+            "SELECT file, lemma, pos, gender, article, frequency, gloss_en, data, examples FROM seo_words WHERE file = ?",
+          )
+          .bind(fileKey)
+          .first<SeoWordRow>();
+
+        if (row) {
+          return htmlResponse(renderWordPage(row, locale));
+        }
+      } catch (err) {
+        console.error("D1 word lookup failed:", fileKey, err);
       }
-    } catch (err) {
-      console.error("D1 word lookup failed:", fileKey, err);
-    }
 
-    // Fallback to SPA shell so client-side router can handle unknown/legacy routes
-    return env.ASSETS.fetch(new URL("/", request.url));
-  });
+      // Fallback to SPA shell so client-side router can handle unknown/legacy routes
+      return env.ASSETS.fetch(new URL("/", request.url));
+    },
+    { locale, setLocaleCookie: fromQuery },
+  );
 }
 
 export const onRequestHead = onRequestGet;

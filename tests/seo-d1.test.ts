@@ -9,6 +9,7 @@ import {
   renderWordPage,
   type SeoWordRow,
 } from "../src/seo/renderer";
+import { detectSeoLocale, parseAcceptLanguage } from "../src/seo/i18n";
 import {
   buildSyncSqlBatches,
   computeSeoDiff,
@@ -57,13 +58,57 @@ describe("SEO renderer", () => {
       }),
     };
 
-    const html = renderWordPage(row);
+    const html = renderWordPage(row, "en");
+    expect(html).toContain('<html lang="en">');
     expect(html).toContain('<link rel="canonical" href="https://lexiklar.app/word/nouns/%C3%84rger/">');
     expect(html).toContain("der Ärger: Meaning, Gender &amp; Declension (German) | Lexiklar");
+    expect(html).toContain("Meanings &amp; Translations");
+    expect(html).not.toContain("Bedeutungen &amp; Übersetzungen");
+    expect(html).not.toContain("Startseite");
     expect(html).toContain("Ärgers");
     expect(html).toContain('href="/word/verbs/machen/"');
     expect(html).toContain('href="/word/nouns/%C3%84rger/"');
     expect(html).toContain("That only causes trouble.");
+
+    const htmlDe = renderWordPage(row, "de");
+    expect(htmlDe).toContain('<html lang="de">');
+    expect(htmlDe).toContain("Bedeutungen &amp; Übersetzungen");
+    expect(htmlDe).toContain("Startseite");
+    expect(htmlDe).toContain("App öffnen");
+    expect(htmlDe).not.toContain("Meanings &amp; Translations");
+    expect(htmlDe).not.toContain("Web Offline Mode");
+  });
+
+  it("detects locale from query param, cookie, Accept-Language, and defaults to en", () => {
+    expect(detectSeoLocale(new Request("https://lexiklar.app/word/nouns/Tisch/"))).toEqual({
+      locale: "en",
+      fromQuery: false,
+    });
+    expect(
+      detectSeoLocale(
+        new Request("https://lexiklar.app/word/nouns/Tisch/", {
+          headers: { "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" },
+        }),
+      ),
+    ).toEqual({ locale: "de", fromQuery: false });
+    expect(
+      detectSeoLocale(
+        new Request("https://lexiklar.app/word/nouns/Tisch/", {
+          headers: {
+            "Accept-Language": "en-US,en;q=0.9",
+            Cookie: "foo=1; lexiklar_lang=de",
+          },
+        }),
+      ),
+    ).toEqual({ locale: "de", fromQuery: false });
+    expect(
+      detectSeoLocale(
+        new Request("https://lexiklar.app/word/nouns/Tisch/?lang=en", {
+          headers: { Cookie: "lexiklar_lang=de" },
+        }),
+      ),
+    ).toEqual({ locale: "en", fromQuery: true });
+    expect(parseAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.8,de;q=0.5")).toBe("en");
   });
 
   it("renders paginated POS directory pages", () => {

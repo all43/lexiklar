@@ -38,27 +38,49 @@ function getDefaultCache(): Cache | null {
 /**
  * Serve from Cloudflare's edge cache when available; on miss, run `produce()`
  * and asynchronously populate the cache for 200 OK responses.
+ *
+ * When `locale` is provided, the cache key is partitioned by locale so `en` and
+ * `de` HTML variants never collide, and `Set-Cookie` is attached if `setCookie`
+ * is true (never stored in the shared edge cache).
  */
 export async function withEdgeCache(
   context: PagesContext,
   produce: () => Promise<Response>,
+  options?: { locale?: SeoLocale; setLocaleCookie?: boolean },
 ): Promise<Response> {
-  if (context.request.method !== "GET") {
+  if (context.request.method !== "GET" && context.request.method !== "HEAD") {
     return produce();
   }
 
   const cache = getDefaultCache();
-  const cacheKey = new Request(context.request.url, { method: "GET" });
+  const keyUrl = new URL(context.request.url);
+  if (options?.locale) {
+    keyUrl.searchParams.delete("lang");
+    keyUrl.searchParams.set("__seo_lang", options.locale);
+  }
+  const cacheKey = new Request(keyUrl.toString(), { method: "GET" });
 
+  let response: Response | undefined;
   if (cache) {
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    response = (await cache.match(cacheKey)) ?? undefined;
   }
 
-  const response = await produce();
-  if (cache && response.status === 200) {
-    context.waitUntil(cache.put(cacheKey, response.clone()));
+  if (!response) {
+    response = await produce();
+    if (cache && response.status === 200) {
+      context.waitUntil(cache.put(cacheKey, response.clone()));
+    }
   }
+
+  if (options?.setLocaleCookie && options.locale) {
+    const withCookie = new Response(response.body, response);
+    withCookie.headers.append(
+      "Set-Cookie",
+      `${SEO_LANG_COOKIE}=${options.locale}; Path=/; Max-Age=31536000; SameSite=Lax`,
+    );
+    return withCookie;
+  }
+
   return response;
 }
 
@@ -68,6 +90,7 @@ export function htmlResponse(html: string, status = 200): Response {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": status === 200 ? HTML_CACHE_CONTROL : "no-store",
+      Vary: "Accept-Language, Cookie",
     },
   });
 }
@@ -83,6 +106,7 @@ export function xmlResponse(xml: string, status = 200): Response {
 }
 
 import { BASE_URL, encodeWordPath, renderSitemapUrlSet } from "./renderer";
+import { SEO_LANG_COOKIE, type SeoLocale } from "./i18n";
 
 export async function getLastModDate(db: D1Database): Promise<string> {
   try {
