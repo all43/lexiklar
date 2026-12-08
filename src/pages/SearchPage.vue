@@ -146,16 +146,24 @@
     <!-- ═══ Online web home (before offline DB is downloaded) ═══ -->
     <template v-else-if="isOnlineSearchMode && !loading">
       <f7-block class="online-home-card text-align-center">
-        <p class="text-secondary">{{ t('search.emptyHint') }}</p>
+        <h2 class="online-hero-title">{{ t('web.heroTitle') }}</h2>
+        <p class="text-secondary online-hero-subtitle">{{ t('web.heroSubtitle') }}</p>
+        <div class="online-quick-links">
+          <a href="/word/nouns/Tisch/" class="link external online-pill">der Tisch</a>
+          <a href="/word/verbs/anfangen/" class="link external online-pill">anfangen</a>
+          <a href="/word/adjectives/abgeschlossen/" class="link external online-pill">abgeschlossen</a>
+          <a href="/words/false-friends/" class="link external online-pill">{{ t('web.falseFriends') }}</a>
+          <f7-link href="/grammar/" class="online-pill">{{ t('web.grammarGuides') }}</f7-link>
+        </div>
         <p class="online-home-browse">
           <a href="/words/" class="link external">{{ t('search.browseDirectory') }}</a>
         </p>
       </f7-block>
       <f7-block strong inset class="text-align-center offline-banner">
-        <p><b>{{ t('db.downloadTitle') }}</b></p>
-        <p class="text-secondary">{{ t('db.downloadHint', { size: dbDownloadSizeLabel }) }}</p>
+        <p class="offline-banner-title"><b>{{ t('web.offlineTitle') }}</b></p>
+        <p class="text-secondary offline-banner-hint">{{ t('web.offlineHint', { size: dbDownloadSizeLabel }) }}</p>
         <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
-        <f7-button fill @click="startDownload">{{ t('db.download') }}</f7-button>
+        <f7-button outline small @click="startDownload">{{ t('web.offlineButton', { size: dbDownloadSizeLabel }) }}</f7-button>
       </f7-block>
     </template>
 
@@ -966,17 +974,54 @@ watch(results, (newResults) => {
 }
 .db-error-block .button,
 .offline-banner .button {
-  max-width: 220px;
+  max-width: 240px;
   margin: 12px auto 0;
 }
 .online-home-card {
-  margin-top: 24px;
+  max-width: 560px;
+  margin: 28px auto 16px;
+}
+.online-hero-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+.online-hero-subtitle {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+.online-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.online-pill {
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--f7-list-item-border-color, rgba(0, 0, 0, 0.12));
+  background: var(--f7-list-bg-color, #fff);
+  color: var(--f7-text-color);
+  text-decoration: none;
 }
 .online-home-browse {
-  margin-top: 10px;
+  margin-top: 8px;
+  font-size: 0.9rem;
 }
 .offline-banner {
   max-width: 460px;
-  margin: 24px auto;
+  margin: 20px auto;
+}
+.offline-banner-title {
+  font-size: 0.95rem;
+  margin-bottom: 4px;
+}
+.offline-banner-hint {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin: 0 0 8px;
 }
 </style>
