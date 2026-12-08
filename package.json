@@ -8,6 +8,8 @@
     "dev": "pnpm run build-index && tsx scripts/copy-data.ts && vite",
     "dev:admin": "pnpm --filter @lexiklar/admin dev",
     "build": "pnpm run build-index && tsx scripts/copy-data.ts && vite build",
+    "seo:sync:local": "tsx scripts/sync-d1-seo.ts --local",
+    "seo:sync:remote": "tsx scripts/sync-d1-seo.ts --remote",
     "sync-version": "npx capacitor-set-version set -v $(node -p \"require('./package.json').version\") -b $(( $(date +%s) / 10 ))",
     "check-bundle-db": "tsx scripts/check-bundle-db-published.ts",
     "build:mobile": "pnpm run sync-version && pnpm run build && pnpm run check-bundle-db && npx cap sync",
