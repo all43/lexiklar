@@ -435,12 +435,6 @@ table.grammar-table tr:last-child td { border-bottom: none; }
 .btn-offline-action:hover { border-color: var(--color-primary); color: var(--color-primary); text-decoration: none; }
 .btn-offline-primary { background: var(--color-primary); color: #fff !important; border-color: var(--color-primary); }
 .btn-offline-primary:hover { background: var(--color-primary-hover); }
-.cta-banner { background: linear-gradient(135deg, #1a73e8, #0d47a1); color: #fff; border-radius: var(--border-radius); padding: 24px; margin: 36px 0; text-align: center; }
-.cta-banner h2 { font-size: 1.4rem; margin-bottom: 8px; }
-.cta-banner p { font-size: 0.95rem; opacity: 0.9; margin-bottom: 18px; max-width: 540px; margin-left: auto; margin-right: auto; }
-.cta-buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
-.cta-btn-white { background: #fff; color: #1a73e8 !important; font-weight: 700; padding: 10px 18px; border-radius: 8px; text-decoration: none; }
-.cta-btn-outline { border: 1.5px solid #fff; color: #fff !important; font-weight: 600; padding: 10px 18px; border-radius: 8px; text-decoration: none; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 28px; }
 footer.page-footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--color-border); font-size: 0.85rem; color: var(--color-text-secondary); text-align: center; }
 .footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin-bottom: 12px; }
@@ -451,8 +445,11 @@ footer.page-footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid 
 // -------------------------------------------------------------
 
 function renderTopNav(t: SeoStrings, locale: SeoLocale, encodedWordPath?: string): string {
-  const appHref = encodedWordPath ? `lexiklar://word/${encodedWordPath}/` : "/";
+  const appHref = encodedWordPath
+    ? `/?launch=${encodeURIComponent(`/word/${encodedWordPath}/`)}`
+    : "/";
   const appLabel = encodedWordPath ? t.openApp : t.launchApp;
+  const deepLinkAttr = encodedWordPath ? ` data-word-path="${encodedWordPath}"` : "";
   const langToggle =
     locale === "en"
       ? `<div class="lang-switch" aria-label="Language"><span class="active">EN</span><a href="?lang=de" rel="nofollow" hreflang="de">DE</a></div>`
@@ -469,7 +466,7 @@ function renderTopNav(t: SeoStrings, locale: SeoLocale, encodedWordPath?: string
     </div>
     <div class="nav-actions">
       ${langToggle}
-      <a href="${appHref}" class="app-cta-btn" title="${escapeHtml(t.openAppTitle)}">
+      <a href="${appHref}" class="app-cta-btn" id="navAppBtn"${deepLinkAttr} title="${escapeHtml(t.openAppTitle)}">
         <span>${escapeHtml(appLabel)}</span>
       </a>
     </div>
@@ -1022,15 +1019,6 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
       </div>
     </div>
 
-    <div class="cta-banner">
-      <h2>${escapeHtml(t.ctaHeading)}</h2>
-      <p>${escapeHtml(t.ctaDesc)}</p>
-      <div class="cta-buttons">
-        <a href="lexiklar://word/${encodedPath}/" class="cta-btn-white">${escapeHtml(t.ctaOpenApp)}</a>
-        <a href="/" class="cta-btn-outline">${escapeHtml(t.ctaWebDict)}</a>
-      </div>
-    </div>
-
     ${grammarGuidesHtml}
 
     <footer class="page-footer">
@@ -1049,21 +1037,47 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
 
   ${renderLiveSearchScript(t)}
   <script>
-    if ('caches' in window) {
-      caches.open('lexiklar-db-version').then(function(c) {
-        c.keys().then(function(keys) {
-          if (keys.length > 0) {
-            var h = document.getElementById('offlineHeading');
-            if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
-            var b = document.getElementById('btnWebOffline');
-            if (b) {
-              b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
-              b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
+    (function() {
+      var navBtn = document.getElementById('navAppBtn');
+      var wordPath = navBtn && navBtn.getAttribute('data-word-path');
+      if (navBtn && wordPath) {
+        var ua = navigator.userAgent || '';
+        var isAndroid = /Android/i.test(ua);
+        var isIOS = /iPhone|iPad|iPod/i.test(ua);
+        if (isAndroid) {
+          navBtn.href = 'intent://word/' + wordPath + '/#Intent;scheme=lexiklar;package=app.lexiklar;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=app.lexiklar') + ';end';
+        } else if (isIOS) {
+          navBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var fallback = setTimeout(function() {
+              if (!document.hidden) window.location.href = 'https://apps.apple.com/app/id6761269667';
+            }, 700);
+            document.addEventListener('visibilitychange', function onVis() {
+              if (document.hidden) {
+                clearTimeout(fallback);
+                document.removeEventListener('visibilitychange', onVis);
+              }
+            });
+            window.location.href = 'lexiklar://word/' + wordPath + '/';
+          });
+        }
+      }
+      if ('caches' in window) {
+        caches.open('lexiklar-db-version').then(function(c) {
+          c.keys().then(function(keys) {
+            if (keys.length > 0) {
+              var h = document.getElementById('offlineHeading');
+              if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
+              var b = document.getElementById('btnWebOffline');
+              if (b) {
+                b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
+                b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
+              }
             }
-          }
+          });
         });
-      });
-    }
+      }
+    })();
   </script>
 </body>
 </html>`;
