@@ -6,7 +6,7 @@
  * not configured or if the word key is not found.
  */
 
-import { renderWordPage, type SeoWordRow } from "../../src/seo/renderer";
+import { encodeWordPath, renderWordPage, type SeoWordRow } from "../../src/seo/renderer";
 import { detectSeoLocale } from "../../src/seo/i18n";
 import { htmlResponse, withEdgeCache, type PagesContext } from "../../src/seo/cloudflare";
 
@@ -25,6 +25,23 @@ function extractFileKey(params: PagesContext["params"]): string | null {
   if (cleaned.length < 2) return null;
   return cleaned.join("/");
 }
+
+const POS_DIR_TO_DB: Record<string, string> = {
+  nouns: "NOUN",
+  verbs: "VERB",
+  adjectives: "ADJECTIVE",
+  adverbs: "ADVERB",
+  phrases: "PHRASE",
+  "proper-nouns": "PROPER NOUN",
+  prepositions: "PREPOSITION",
+  pronouns: "PRONOUN",
+  determiners: "DETERMINER",
+  conjunctions: "CONJUNCTION",
+  particles: "PARTICLE",
+  numerals: "NUMERAL",
+  interjections: "INTERJECTION",
+  abbreviations: "ABBREVIATION",
+};
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env, params } = context;
@@ -49,6 +66,29 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
         if (row) {
           return htmlResponse(renderWordPage(row, locale));
+        }
+
+        // Homonym fallback: e.g. /word/verbs/mögen/ -> 301 to /word/verbs/mögen_etwas/
+        const slashIdx = fileKey.indexOf("/");
+        if (slashIdx > 0) {
+          const dir = fileKey.slice(0, slashIdx);
+          const lemma = fileKey.slice(slashIdx + 1);
+          const dbPos = POS_DIR_TO_DB[dir];
+          if (dbPos && lemma) {
+            const match = await env.SEO_DB!
+              .prepare(
+                `SELECT file FROM seo_words
+                 WHERE lemma COLLATE NOCASE = ? AND pos = ?
+                 ORDER BY COALESCE(frequency, 999999) ASC
+                 LIMIT 1`,
+              )
+              .bind(lemma, dbPos)
+              .first<{ file: string }>();
+            if (match?.file && match.file !== fileKey) {
+              const target = new URL(`/word/${encodeWordPath(match.file)}/`, request.url);
+              return Response.redirect(target.toString(), 301);
+            }
+          }
         }
       } catch (err) {
         console.error("D1 word lookup failed:", fileKey, err);

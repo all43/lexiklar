@@ -125,6 +125,84 @@ describe("SEO renderer", () => {
     expect(html).toContain('href="/words/proper-noun/?page=3"');
   });
 
+  it("matches NounDeclension.vue for plural-only, singular-only, and alternative case forms", () => {
+    const pluralOnly: SeoWordRow = {
+      file: "nouns/Leute",
+      lemma: "Leute",
+      pos: "NOUN",
+      gender: null,
+      article: "die",
+      frequency: 200,
+      gloss_en: '["people"]',
+      data: JSON.stringify({
+        word: "Leute",
+        article: "die",
+        is_plural_only: true,
+        case_forms: { plural: { nom: "Leute", acc: "Leute", dat: "Leuten", gen: "Leute" } },
+        senses: [{ gloss_en: "people" }],
+      }),
+      examples: "{}",
+    };
+    const pluralHtml = renderWordPage(pluralOnly, "en");
+    expect(pluralHtml).not.toContain('<th scope="col">Singular</th>');
+    expect(pluralHtml).toContain("Leuten");
+
+    const singularOnly: SeoWordRow = {
+      file: "nouns/Milch",
+      lemma: "Milch",
+      pos: "NOUN",
+      gender: "F",
+      article: "die",
+      frequency: 500,
+      gloss_en: '["milk"]',
+      data: JSON.stringify({
+        word: "Milch",
+        article: "die",
+        gender: "F",
+        is_singular_only: true,
+        case_forms: { singular: { nom: "Milch", acc: "Milch", dat: "Milch", gen: "Milch" } },
+        case_forms_alt: { singular: { gen: ["Milches"] } },
+        senses: [{ gloss_en: "milk" }],
+      }),
+      examples: "{}",
+    };
+    const sgHtml = renderWordPage(singularOnly, "en");
+    expect(sgHtml).toContain("<td>—</td>");
+    expect(sgHtml).not.toContain("die</span> —");
+    expect(sgHtml).toContain("Milch / Milches");
+  });
+
+  it("matches VerbConjugation.vue for auxiliary=both, reflexive, and separable zu-infinitive", () => {
+    const verbRow: SeoWordRow = {
+      file: "verbs/anfahren",
+      lemma: "anfahren",
+      pos: "VERB",
+      gender: null,
+      article: null,
+      frequency: 900,
+      gloss_en: '["drive off"]',
+      data: JSON.stringify({
+        word: "anfahren",
+        auxiliary: "both",
+        separable: true,
+        prefix: "an",
+        reflexive: "optional",
+        conjugation: {
+          present: { ich: "fahre an" },
+          preterite: { ich: "fuhr an" },
+          participle2: "angefahren",
+        },
+        senses: [{ gloss_en: "drive off" }],
+      }),
+      examples: "{}",
+    };
+    const html = renderWordPage(verbRow, "en");
+    expect(html).toContain("with sein/haben");
+    expect(html).not.toContain("with both");
+    expect(html).toContain("sich (opt.)");
+    expect(html).toContain("anzufahren");
+  });
+
   it("preserves -en adjective stems and omits declension for indeclinable adjectives", () => {
     const adjRow: SeoWordRow = {
       file: "adjectives/abgeschlossen",

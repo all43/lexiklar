@@ -75,17 +75,15 @@ import { ref, computed } from "vue";
 import { t } from "@app/js/i18n.js";
 import { useScrollFade } from "@app/composables/useScrollFade.js";
 import { splitUmlaut, type UmlautSplit } from "@app/utils/umlaut.js";
+import {
+  PLURAL_ARTICLES,
+  getNounCaseForms,
+  getSingularArticles,
+  isNounNDeclension,
+  nounHasPlural,
+  nounHasSingular,
+} from "@app/utils/grammar-display.js";
 import type { NounWord, CaseRow } from "@types/word.js";
-
-type Gender = "M" | "F" | "N";
-
-const SINGULAR_ARTICLES: Record<Gender, CaseRow> = {
-  M: { nom: "der", acc: "den", dat: "dem", gen: "des" },
-  F: { nom: "die", acc: "die", dat: "der", gen: "der" },
-  N: { nom: "das", acc: "das", dat: "dem", gen: "des" },
-};
-
-const PLURAL_ARTICLES: CaseRow = { nom: "die", acc: "die", dat: "den", gen: "der" };
 
 const props = defineProps<{
   word: NounWord;
@@ -103,28 +101,15 @@ const cases = [
 
 const genderClass = computed(() => (props.word.gender || "").toLowerCase());
 
-const isNDeclension = computed(() => {
-  if (props.word.gender !== "M") return false;
-  const s = props.word.case_forms?.singular;
-  if (!s?.nom || !s?.acc) return false;
-  return s.acc !== s.nom && s.acc === s.dat && s.acc === s.gen;
-});
+const isNDeclension = computed(() => isNounNDeclension(props.word));
 
-const singularArticles = computed((): CaseRow =>
-  SINGULAR_ARTICLES[props.word.gender] || SINGULAR_ARTICLES["M"]
-);
+const singularArticles = computed((): CaseRow => getSingularArticles(props.word.gender));
 
 const pluralArticles = computed(() => PLURAL_ARTICLES);
 
-const hasSingular = computed(() => {
-  const s = props.word.case_forms?.singular;
-  return !!s && Object.values(s).some(Boolean);
-});
+const hasSingular = computed(() => nounHasSingular(props.word));
 
-const hasPlural = computed(() => {
-  const p = props.word.case_forms?.plural;
-  return !!p && Object.values(p).some(Boolean);
-});
+const hasPlural = computed(() => nounHasPlural(props.word));
 
 const ruleText = computed(() => {
   const rule = props.word.gender_rule;
@@ -141,9 +126,7 @@ const falseMatchText = computed(() => {
 });
 
 function allForms(num: "singular" | "plural", caseKey: keyof CaseRow): string[] {
-  const primary = props.word.case_forms?.[num]?.[caseKey];
-  const alts = props.word.case_forms_alt?.[num]?.[caseKey] ?? [];
-  return [primary, ...alts].filter(Boolean) as string[];
+  return getNounCaseForms(props.word, num, caseKey);
 }
 
 function shouldStack(num: "singular" | "plural", caseKey: keyof CaseRow): boolean {

@@ -6,6 +6,25 @@
  */
 
 import { getSeoStrings, type SeoLocale, type SeoStrings } from "./i18n";
+import adjEndings from "../../data/rules/adj-endings.json";
+import {
+  PLURAL_ARTICLES,
+  VERB_PERSONS,
+  getAdjectiveForm,
+  getAdjectiveStem,
+  getNounCaseForms,
+  getSingularArticles,
+  getVerbAuxLabel,
+  getVerbReflexiveLabel,
+  getVerbZuInfinitive,
+  nounHasPlural,
+  nounHasSingular,
+  type AdjGender,
+  type CaseKey,
+} from "../utils/grammar-display";
+import type { AdjEndingsTable, AdjectiveWord, NounWord, VerbWord } from "../../types/word";
+
+const TYPED_ADJ_ENDINGS = adjEndings as AdjEndingsTable;
 
 export const BASE_URL = "https://lexiklar.app";
 
@@ -128,26 +147,11 @@ export function dbPosToSlug(pos: string): string {
 // Grammar Helpers
 // -------------------------------------------------------------
 
-interface CaseRow {
-  nom?: string;
-  acc?: string;
-  dat?: string;
-  gen?: string;
-}
-
-const SINGULAR_ARTICLES: Record<string, CaseRow> = {
-  M: { nom: "der", acc: "den", dat: "dem", gen: "des" },
-  F: { nom: "die", acc: "die", dat: "der", gen: "der" },
-  N: { nom: "das", acc: "das", dat: "dem", gen: "des" },
-};
-
-const PLURAL_ARTICLES: CaseRow = { nom: "die", acc: "die", dat: "den", gen: "der" };
-
-const CASES = [
-  { key: "nom" as const, label: "Nominativ" },
-  { key: "acc" as const, label: "Akkusativ" },
-  { key: "dat" as const, label: "Dativ" },
-  { key: "gen" as const, label: "Genitiv" },
+const CASES: { key: CaseKey; label: string }[] = [
+  { key: "nom", label: "Nominativ" },
+  { key: "acc", label: "Akkusativ" },
+  { key: "dat", label: "Dativ" },
+  { key: "gen", label: "Genitiv" },
 ];
 
 // -------------------------------------------------------------
@@ -670,7 +674,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
   };
 
   let genderClass = "";
-  if (gender === "M") genderClass = "gender-m";
+  if (data.is_plural_only) genderClass = "gender-p";
+  else if (gender === "M") genderClass = "gender-m";
   else if (gender === "F") genderClass = "gender-f";
   else if (gender === "N") genderClass = "gender-n";
 
@@ -768,61 +773,76 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
     }
   }
 
-  // Noun Declension Table
+  // Noun Declension Table (shared grammar-display.ts logic)
   let nounDeclHtml = "";
   if (pos === "noun" && data.case_forms) {
-    const cf = data.case_forms as { singular?: CaseRow; plural?: CaseRow };
-    const singArt = SINGULAR_ARTICLES[gender] || { nom: "", acc: "", dat: "", gen: "" };
-    const rows = CASES.map((c) => {
-      const sgForm = cf.singular?.[c.key] || rawWord;
-      const plForm = cf.plural?.[c.key] || (data.plural_form as string) || "—";
-      return `
-        <tr>
-          <th>${c.label}</th>
-          <td><span class="${genderClass}">${singArt[c.key]}</span> ${escapeHtml(sgForm)}</td>
-          <td><span class="gender-p">${PLURAL_ARTICLES[c.key]}</span> ${escapeHtml(plForm)}</td>
-        </tr>`;
-    }).join("");
+    const nounWord = data as unknown as Pick<NounWord, "case_forms" | "case_forms_alt">;
+    const hasSingular = nounHasSingular(nounWord);
+    const hasPlural = nounHasPlural(nounWord);
+    const singArt = getSingularArticles(gender);
 
-    nounDeclHtml = `
+    if (hasSingular || hasPlural) {
+      const rows = CASES.map((c) => {
+        const sgForms = getNounCaseForms(nounWord, "singular", c.key);
+        const plForms = getNounCaseForms(nounWord, "plural", c.key);
+        const sgCell = hasSingular
+          ? `<td>${sgForms.length ? `<span class="${genderClass}">${singArt[c.key]}</span> ${escapeHtml(sgForms.join(" / "))}` : "—"}</td>`
+          : "";
+        const plCell = `<td>${hasPlural && plForms.length ? `<span class="gender-p">${PLURAL_ARTICLES[c.key]}</span> ${escapeHtml(plForms.join(" / "))}` : "—"}</td>`;
+        return `<tr><th>${c.label}</th>${sgCell}${plCell}</tr>`;
+      }).join("");
+
+      nounDeclHtml = `
       <section class="grammar-section">
         <h2 class="section-title">${escapeHtml(t.nounDeclHeading)}</h2>
         <div class="table-wrap">
           <table class="grammar-table" aria-label="${escapeHtml(t.nounDeclHeading)}">
             <thead>
-              <tr><th scope="col">${escapeHtml(t.caseCol)}</th><th scope="col">${escapeHtml(t.singularCol)}</th><th scope="col">${escapeHtml(t.pluralCol)}</th></tr>
+              <tr>
+                <th scope="col">${escapeHtml(t.caseCol)}</th>
+                ${hasSingular ? `<th scope="col">${escapeHtml(t.singularCol)}</th>` : ""}
+                <th scope="col">${escapeHtml(t.pluralCol)}</th>
+              </tr>
             </thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
       </section>`;
+    }
   }
 
-  // Verb Conjugation Table
+  // Verb Conjugation Table (shared grammar-display.ts logic)
+  const auxDisplay = getVerbAuxLabel(data.auxiliary as VerbWord["auxiliary"]);
+  const reflexiveDisplay = getVerbReflexiveLabel(data.reflexive as VerbWord["reflexive"]);
+
   let verbConjHtml = "";
   if (pos === "verb" && data.conjugation) {
-    const c = data.conjugation as { present?: Record<string, string>; preterite?: Record<string, string>; participle2?: string };
+    const c = data.conjugation as {
+      present?: Record<string, string>;
+      preterite?: Record<string, string>;
+      participle1?: string;
+      participle2?: string;
+    };
     const pres = c.present || {};
     const pret = c.preterite || {};
-    const persons = [
-      { key: "ich", label: "ich" },
-      { key: "du", label: "du" },
-      { key: "er", label: "er / sie / es" },
-      { key: "wir", label: "wir" },
-      { key: "ihr", label: "ihr" },
-      { key: "sie", label: "sie / Sie" },
-    ];
-    const rows = persons
+    const rows = VERB_PERSONS
       .map((p) => `<tr><th>${p.label}</th><td>${escapeHtml(pres[p.key] || "—")}</td><td>${escapeHtml(pret[p.key] || "—")}</td></tr>`)
       .join("");
+
+    const zuInfinitive = getVerbZuInfinitive({
+      word: rawWord,
+      separable: Boolean(data.separable),
+      prefix: typeof data.prefix === "string" ? data.prefix : null,
+    });
 
     verbConjHtml = `
       <section class="grammar-section">
         <h2 class="section-title">${escapeHtml(t.verbConjHeading)}</h2>
         <div style="display:flex; gap:16px; margin-bottom:12px; font-size:0.9rem; flex-wrap:wrap;">
-          <div><strong>${escapeHtml(t.auxiliaryLabel)}</strong> ${escapeHtml(data.auxiliary || "haben")}</div>
-          ${data.separable ? `<div><strong>${escapeHtml(t.typeLabel)}</strong> ${escapeHtml(t.separableType)} (${escapeHtml(data.prefix)}|)</div>` : ""}
+          ${auxDisplay ? `<div><strong>${escapeHtml(t.auxiliaryLabel)}</strong> ${escapeHtml(auxDisplay)}</div>` : ""}
+          ${data.separable && data.prefix ? `<div><strong>${escapeHtml(t.typeLabel)}</strong> ${escapeHtml(t.separableType)} (${escapeHtml(data.prefix)}|)</div>` : ""}
           ${c.participle2 ? `<div><strong>Partizip II:</strong> ${escapeHtml(c.participle2)}</div>` : ""}
+          ${zuInfinitive ? `<div><strong>zu-Infinitiv:</strong> ${escapeHtml(zuInfinitive)}</div>` : ""}
         </div>
         <div class="table-wrap">
           <table class="grammar-table" aria-label="${escapeHtml(t.verbConjHeading)}">
@@ -833,17 +853,22 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
       </section>`;
   }
 
-  // Adjective Declension Table
+  // Adjective Declension Table (shared grammar-display.ts + adj-endings.json)
   let adjDeclHtml = "";
   if (pos === "adjective" && !data.is_indeclinable) {
-    const stem = String(data.declension_stem || rawWord);
-    const isRegular = data.declension_regular !== false;
-    const irregularWeak = (data.declension as { weak?: Record<string, Record<string, string>> } | undefined)?.weak;
-    const adjCell = (g: "masc" | "fem" | "neut" | "plural", c: "nom" | "acc" | "dat" | "gen", ending: string): string => {
-      if (!isRegular && irregularWeak?.[g]?.[c]) {
-        return escapeHtml(irregularWeak[g][c]);
+    const adjWord = {
+      word: rawWord,
+      declension_stem: (data.declension_stem as string | undefined) ?? undefined,
+      declension_regular: data.declension_regular !== false,
+      declension: data.declension as AdjectiveWord["declension"],
+    };
+    const stem = getAdjectiveStem(adjWord);
+    const adjCell = (g: AdjGender, c: CaseKey): string => {
+      if (adjWord.declension_regular) {
+        const ending = TYPED_ADJ_ENDINGS.weak?.[g]?.[c] ?? "";
+        return `${escapeHtml(stem)}<span class="decl-ending">${escapeHtml(ending)}</span>`;
       }
-      return `${escapeHtml(stem)}<span class="decl-ending">${ending}</span>`;
+      return escapeHtml(getAdjectiveForm(adjWord, TYPED_ADJ_ENDINGS, "weak", g, c));
     };
     adjDeclHtml = `
       <section class="grammar-section">
@@ -871,31 +896,31 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
             <tbody>
               <tr>
                 <th>Nominativ</th>
-                <td><span class="gender-m">der</span> ${adjCell("masc", "nom", "e")}</td>
-                <td><span class="gender-f">die</span> ${adjCell("fem", "nom", "e")}</td>
-                <td><span class="gender-n">das</span> ${adjCell("neut", "nom", "e")}</td>
-                <td>die ${adjCell("plural", "nom", "en")}</td>
+                <td><span class="gender-m">der</span> ${adjCell("masc", "nom")}</td>
+                <td><span class="gender-f">die</span> ${adjCell("fem", "nom")}</td>
+                <td><span class="gender-n">das</span> ${adjCell("neut", "nom")}</td>
+                <td>die ${adjCell("plural", "nom")}</td>
               </tr>
               <tr>
                 <th>Akkusativ</th>
-                <td><span class="gender-m">den</span> ${adjCell("masc", "acc", "en")}</td>
-                <td><span class="gender-f">die</span> ${adjCell("fem", "acc", "e")}</td>
-                <td><span class="gender-n">das</span> ${adjCell("neut", "acc", "e")}</td>
-                <td>die ${adjCell("plural", "acc", "en")}</td>
+                <td><span class="gender-m">den</span> ${adjCell("masc", "acc")}</td>
+                <td><span class="gender-f">die</span> ${adjCell("fem", "acc")}</td>
+                <td><span class="gender-n">das</span> ${adjCell("neut", "acc")}</td>
+                <td>die ${adjCell("plural", "acc")}</td>
               </tr>
               <tr>
                 <th>Dativ</th>
-                <td><span class="gender-m">dem</span> ${adjCell("masc", "dat", "en")}</td>
-                <td><span class="gender-f">der</span> ${adjCell("fem", "dat", "en")}</td>
-                <td><span class="gender-n">dem</span> ${adjCell("neut", "dat", "en")}</td>
-                <td>den ${adjCell("plural", "dat", "en")}</td>
+                <td><span class="gender-m">dem</span> ${adjCell("masc", "dat")}</td>
+                <td><span class="gender-f">der</span> ${adjCell("fem", "dat")}</td>
+                <td><span class="gender-n">dem</span> ${adjCell("neut", "dat")}</td>
+                <td>den ${adjCell("plural", "dat")}</td>
               </tr>
               <tr>
                 <th>Genitiv</th>
-                <td><span class="gender-m">des</span> ${adjCell("masc", "gen", "en")}</td>
-                <td><span class="gender-f">der</span> ${adjCell("fem", "gen", "en")}</td>
-                <td><span class="gender-n">des</span> ${adjCell("neut", "gen", "en")}</td>
-                <td>der ${adjCell("plural", "gen", "en")}</td>
+                <td><span class="gender-m">des</span> ${adjCell("masc", "gen")}</td>
+                <td><span class="gender-f">der</span> ${adjCell("fem", "gen")}</td>
+                <td><span class="gender-n">des</span> ${adjCell("neut", "gen")}</td>
+                <td>der ${adjCell("plural", "gen")}</td>
               </tr>
             </tbody>
           </table>
@@ -972,8 +997,9 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
         <span class="badge badge-pos">${escapeHtml(posLabel)}</span>
         ${genderLabel ? `<span class="badge badge-pos">${escapeHtml(genderLabel)}</span>` : ""}
         ${data.frequency ? `<span class="badge badge-freq">#${escapeHtml(data.frequency)}</span>` : ""}
-        ${data.auxiliary ? `<span class="badge badge-aux">${escapeHtml(t.auxPrefix)} ${escapeHtml(data.auxiliary)}</span>` : ""}
+        ${auxDisplay ? `<span class="badge badge-aux">${escapeHtml(t.auxPrefix)} ${escapeHtml(auxDisplay)}</span>` : ""}
         ${data.separable ? `<span class="badge badge-sep">${escapeHtml(t.separable)}</span>` : ""}
+        ${reflexiveDisplay ? `<span class="badge badge-pos">${escapeHtml(reflexiveDisplay)}</span>` : ""}
       </div>
     </div>
 
