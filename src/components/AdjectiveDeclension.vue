@@ -238,6 +238,7 @@ import { getCached, CONDENSED_GRAMMAR_KEY } from "../utils/storage.js";
 import { useScrollFade } from "../composables/useScrollFade.js";
 import DeclTableWrap from "./DeclTableWrap.vue";
 import adjEndings from "../../data/rules/adj-endings.json";
+import { getAdjectiveForm, getAdjectiveStem } from "../utils/grammar-display.js";
 import type { AdjectiveWord, AdjEndingsTable } from "../../types/word.js";
 
 const scaleEl = ref<HTMLElement | null>(null);
@@ -271,7 +272,7 @@ const props = defineProps<{
 const activeTab = ref<DeclType>("strong");
 const viewMode = ref<ViewMode>(props.initialView ?? (getCached(CONDENSED_GRAMMAR_KEY) === "1" ? "rules" : "table"));
 
-const stem = computed(() => props.word.declension_stem || props.word.word);
+const stem = computed(() => getAdjectiveStem(props.word));
 
 const nouns = computed(() => {
   const c = props.word.collocation_nouns;
@@ -289,11 +290,7 @@ function getEnding(type: DeclType, gender: typeof GENDERS[number], caseKey: "nom
 }
 
 function getForm(type: DeclType, gender: typeof GENDERS[number], caseKey: "nom" | "acc" | "dat" | "gen"): string {
-  if (props.word.declension_regular) {
-    return stem.value + getEnding(type, gender, caseKey);
-  } else {
-    return props.word.declension?.[type]?.[gender]?.[caseKey] || "\u2014";
-  }
+  return getAdjectiveForm(props.word, typedEndings, type, gender, caseKey);
 }
 </script>
 

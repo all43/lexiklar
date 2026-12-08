@@ -5,8 +5,8 @@
  * Zero Node.js built-in imports so it runs cleanly in the Cloudflare Workers runtime.
  */
 
-import { getSeoStrings, type SeoLocale, type SeoStrings } from "./i18n";
-import adjEndings from "../../data/rules/adj-endings.json";
+import { getSeoStrings, type SeoLocale, type SeoStrings } from "./i18n.js";
+import adjEndings from "../../data/rules/adj-endings.json" with { type: "json" };
 import {
   PLURAL_ARTICLES,
   VERB_PERSONS,
@@ -21,8 +21,9 @@ import {
   nounHasSingular,
   type AdjGender,
   type CaseKey,
-} from "../utils/grammar-display";
-import type { AdjEndingsTable, AdjectiveWord, NounWord, VerbWord } from "../../types/word";
+} from "../utils/grammar-display.js";
+import type { AdjEndingsTable, AdjectiveWord, NounWord, VerbWord } from "../../types/word.js";
+import { OFFLINE_MARKER_COOKIE, WEB_DB_CACHE_KEY, WEB_DB_CACHE_NAME } from "../utils/db-paths.js";
 
 const TYPED_ADJ_ENDINGS = adjEndings as AdjEndingsTable;
 
@@ -594,10 +595,18 @@ function renderLiveSearchScript(t: SeoStrings): string {
 
 function renderExampleDe(ex: Record<string, unknown>): string {
   if (ex.text_linked && typeof ex.text_linked === "string") {
-    return (ex.text_linked as string).replace(/\[\[(.*?)\|(.*?)\]\]/g, (_match, word, target) => {
-      const file = String(target).split("#")[0];
-      return `<a href="/word/${encodeWordPath(file)}/" class="example-word-link">${escapeHtml(word)}</a>`;
-    });
+    // Escape the plain text between links too — example text can contain `<`, `>` and `&`.
+    const linkRe = /\[\[(.*?)\|(.*?)\]\]/g;
+    const src = ex.text_linked;
+    let out = "";
+    let last = 0;
+    for (const m of src.matchAll(linkRe)) {
+      const file = String(m[2]).split("#")[0];
+      out += escapeHtml(src.slice(last, m.index));
+      out += `<a href="/word/${encodeWordPath(file)}/" class="example-word-link">${escapeHtml(m[1])}</a>`;
+      last = m.index + m[0].length;
+    }
+    return out + escapeHtml(src.slice(last));
   }
   return escapeHtml(ex.text || "");
 }
@@ -993,7 +1002,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
       <div class="word-badges">
         <span class="badge badge-pos">${escapeHtml(posLabel)}</span>
         ${genderLabel ? `<span class="badge badge-pos">${escapeHtml(genderLabel)}</span>` : ""}
-        ${data.frequency ? `<span class="badge badge-freq">#${escapeHtml(data.frequency)}</span>` : ""}
+        ${wordRow.frequency ? `<span class="badge badge-freq">#${escapeHtml(wordRow.frequency)}</span>` : ""}
         ${auxDisplay ? `<span class="badge badge-aux">${escapeHtml(t.auxPrefix)} ${escapeHtml(auxDisplay)}</span>` : ""}
         ${data.separable ? `<span class="badge badge-sep">${escapeHtml(t.separable)}</span>` : ""}
         ${reflexiveDisplay ? `<span class="badge badge-pos">${escapeHtml(reflexiveDisplay)}</span>` : ""}
@@ -1010,7 +1019,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
     <div class="offline-card">
       <div class="offline-info">
         <h3 id="offlineHeading">${escapeHtml(t.offlineHeading)}</h3>
-        <p>${escapeHtml(t.offlineDesc)}</p>
+        <p id="offlineDesc">${escapeHtml(t.offlineDesc)}</p>
       </div>
       <div class="offline-actions">
         <a href="https://apps.apple.com/app/id6761269667" class="btn-offline-action" target="_blank" rel="noopener"><span> iOS App</span></a>
@@ -1062,21 +1071,34 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
           });
         }
       }
-      if ('caches' in window) {
-        caches.open('lexiklar-db-version').then(function(c) {
-          c.keys().then(function(keys) {
-            if (keys.length > 0) {
-              var h = document.getElementById('offlineHeading');
-              if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
-              var b = document.getElementById('btnWebOffline');
-              if (b) {
-                b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
-                b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
-              }
-            }
-          });
-        });
+      // Offline DB state — same cache/key as src/utils/db.ts (shared via db-paths.ts).
+      // caches.has() first so we never create an empty cache.
+      function hasOfflineDb() {
+        if (!('caches' in window)) return Promise.resolve(false);
+        return caches.has(${JSON.stringify(WEB_DB_CACHE_NAME)}).then(function(exists) {
+          if (!exists) return false;
+          return caches.open(${JSON.stringify(WEB_DB_CACHE_NAME)})
+            .then(function(c) { return c.match(${JSON.stringify(WEB_DB_CACHE_KEY)}); })
+            .then(function(r) { return !!r; });
+        }).catch(function() { return false; });
       }
+      hasOfflineDb().then(function(hasDb) {
+        var h = document.getElementById('offlineHeading');
+        var d = document.getElementById('offlineDesc');
+        var b = document.getElementById('btnWebOffline');
+        if (hasDb) {
+          if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
+          if (b) {
+            b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
+            b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
+          }
+        } else if (document.cookie.split(';').some(function(c) { return c.trim() === ${JSON.stringify(`${OFFLINE_MARKER_COOKIE}=1`)}; })) {
+          // Downloaded before, gone now: the browser evicted it.
+          if (h) h.textContent = ${JSON.stringify(t.offlineEvictedHeading)};
+          if (d) d.textContent = ${JSON.stringify(t.offlineEvictedDesc)};
+          if (b) b.textContent = ${JSON.stringify(t.offlineEvictedBtn)};
+        }
+      });
     })();
   </script>
 </body>

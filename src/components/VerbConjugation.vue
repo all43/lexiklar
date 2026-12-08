@@ -76,9 +76,9 @@
             <td class="conj-person">Partizip II</td>
             <td class="conj-form">{{ conjugation.participle2 || '—' }}</td>
           </tr>
-          <tr v-if="verb.separable && verb.prefix">
+          <tr v-if="zuInfinitive">
             <td class="conj-person">{{ t('verb.zuInfinitive') }}</td>
-            <td class="conj-form">{{ verb.prefix + 'zu' + verb.word.slice(verb.prefix.length) }}</td>
+            <td class="conj-form">{{ zuInfinitive }}</td>
           </tr>
         </tbody>
       </table>
@@ -90,15 +90,13 @@
 import { ref, computed } from "vue";
 import ConjugationTable from "./ConjugationTable.vue";
 import { t } from "../js/i18n.js";
+import {
+  getVerbAuxLabel,
+  getVerbClassLabel,
+  getVerbZuInfinitive,
+} from "../utils/grammar-display.js";
 import type { VerbWord, ConjugationTable as ConjType } from "../../types/word.js";
 import verbPrepsData from "../../data/rules/verb-prepositions.json";
-
-const CLASS_LABELS: Record<string, string> = {
-  weak: "schwach",
-  strong: "stark",
-  mixed: "gemischt",
-  irregular: "unregelm\u00E4\u00DFig",
-};
 
 const props = defineProps<{
   verb: VerbWord;
@@ -107,15 +105,11 @@ const props = defineProps<{
 
 const tab = ref<"ind" | "konj" | "other">("ind");
 
-const auxLabel = computed(() => {
-  const a = props.verb.auxiliary;
-  if (a === "both") return "sein/haben";
-  return a || "";
-});
+const auxLabel = computed(() => getVerbAuxLabel(props.verb.auxiliary));
 
-const classLabel = computed(() =>
-  CLASS_LABELS[props.verb.conjugation_class || ""] || props.verb.conjugation_class || ""
-);
+const classLabel = computed(() => getVerbClassLabel(props.verb.conjugation_class));
+
+const zuInfinitive = computed(() => getVerbZuInfinitive(props.verb));
 
 const conjugation = computed((): ConjType | undefined => props.verb.conjugation);
 

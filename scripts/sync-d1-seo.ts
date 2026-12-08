@@ -133,9 +133,14 @@ export function computeSeoRow(
   };
 }
 
+/**
+ * `allowDeletes: false` must be used whenever `localRows` is only a subset of the
+ * dictionary (e.g. `--limit`), otherwise every remote row outside the subset is deleted.
+ */
 export function computeSeoDiff(
   localRows: SeoSyncRow[],
   remoteHashes: Map<string, string>,
+  { allowDeletes = true }: { allowDeletes?: boolean } = {},
 ): SeoDiff {
   const toUpsert: SeoSyncRow[] = [];
   const localFiles = new Set<string>();
@@ -151,7 +156,7 @@ export function computeSeoDiff(
   }
 
   const toDelete: string[] = [];
-  for (const remoteFile of remoteHashes.keys()) {
+  for (const remoteFile of allowDeletes ? remoteHashes.keys() : []) {
     if (!localFiles.has(remoteFile)) {
       toDelete.push(remoteFile);
     }
@@ -305,7 +310,11 @@ async function main() {
     console.log(`Found ${remoteHashes.size} existing rows in D1.`);
   }
 
-  const diff = computeSeoDiff(localSeoRows, remoteHashes);
+  // A --limit run only sees a subset of local words: never treat the rest as removed.
+  if (limit > 0) {
+    console.log(`--limit ${limit}: partial sync, remote deletions are disabled.`);
+  }
+  const diff = computeSeoDiff(localSeoRows, remoteHashes, { allowDeletes: limit === 0 });
   console.log(
     `Diff: ${diff.toUpsert.length} to upsert, ${diff.toDelete.length} to delete, ${diff.unchanged} unchanged.`,
   );

@@ -20,8 +20,9 @@ type NativeMod = typeof import('./db-native.js');
 let _nativeMod: NativeMod | null = null;
 import { SEARCH_RESULT_LIMIT, PHRASE_SEARCH_LIMIT, SUGGESTION_LIMIT, UNRANKED_FREQUENCY, LEVENSHTEIN_SHORT_THRESHOLD, LEVENSHTEIN_LONG_THRESHOLD, PHRASE_MIN_MATCHES, SQLITE_HEADER_SIZE } from "./db-constants.js";
 import { PHRASE_TERM_TTL_MS, UI_YIELD_DELAY_MS, BUILD_MARGIN_MS } from "./time-constants.js";
-import { DB_VERSION_FILE, BUNDLED_DB_FILE } from "./db-paths.js";
+import { DB_VERSION_FILE, BUNDLED_DB_FILE, WEB_DB_CACHE_NAME, WEB_DB_CACHE_KEY } from "./db-paths.js";
 import { foldUmlauts } from "./text.js";
+import { clearOfflineDbMarker } from "./offline-marker.js";
 
 // Re-exported for existing importers (search-state, SearchPage, etc.).
 export { foldUmlauts };
@@ -77,8 +78,8 @@ function processSearchRow(row: Record<string, unknown>): SearchResult {
 // ---- Cache API byte cache ----
 // Works in Safari, WKWebView, and all modern browsers (unlike OPFS createWritable).
 
-const CACHE_NAME = "lexiklar-db-v1";
-const DB_CACHE_KEY = "/cache/lexiklar.db";
+const CACHE_NAME = WEB_DB_CACHE_NAME;
+const DB_CACHE_KEY = WEB_DB_CACHE_KEY;
 const VERSION_CACHE_KEY = "/cache/lexiklar-version.txt";
 
 async function cacheRead(): Promise<ArrayBuffer | null> {
@@ -126,6 +127,8 @@ async function cacheVersionWrite(version: string): Promise<void> {
  */
 export async function cacheClear(): Promise<void> {
   if (_isNative) return; // Plugin manages DB file on disk
+  // The app removed the DB itself, so a later "DB missing" is not a browser eviction.
+  clearOfflineDbMarker();
   try {
     const cache = await caches.open(CACHE_NAME);
     await cache.delete(DB_CACHE_KEY);

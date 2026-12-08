@@ -145,6 +145,17 @@
 
     <!-- ═══ Online web home (before offline DB is downloaded) ═══ -->
     <template v-else-if="isOnlineSearchMode && !loading">
+      <!-- The offline DB was downloaded before but the browser deleted it -->
+      <f7-block v-if="dbEvicted" strong inset class="evicted-notice">
+        <p class="evicted-title"><b>{{ t('web.evictedTitle') }}</b></p>
+        <p class="text-secondary">{{ t('web.evictedHint', { size: dbDownloadSizeLabel }) }}</p>
+        <p class="text-secondary">{{ t('web.evictedTip') }}</p>
+        <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
+        <div class="evicted-actions">
+          <f7-button fill small @click="startDownload">{{ t('web.evictedDownload', { size: dbDownloadSizeLabel }) }}</f7-button>
+          <f7-button small @click="dismissEvicted">{{ t('web.evictedDismiss') }}</f7-button>
+        </div>
+      </f7-block>
       <f7-block class="online-home-card text-align-center">
         <h2 class="online-hero-title">{{ t('web.heroTitle') }}</h2>
         <p class="text-secondary online-hero-subtitle">{{ t('web.heroSubtitle') }}</p>
@@ -159,7 +170,7 @@
           <a href="/words/" class="link external">{{ t('search.browseDirectory') }}</a>
         </p>
       </f7-block>
-      <f7-block strong inset class="text-align-center offline-banner">
+      <f7-block v-if="!dbEvicted" strong inset class="text-align-center offline-banner">
         <p class="offline-banner-title"><b>{{ t('web.offlineTitle') }}</b></p>
         <p class="text-secondary offline-banner-hint">{{ t('web.offlineHint', { size: dbDownloadSizeLabel }) }}</p>
         <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
@@ -255,7 +266,8 @@ import {
   foldUmlauts,
   downloadDb,
 } from "../utils/db.js";
-import { dbReady, dbDownloadNeeded, dbDownloadSize, swUpdatePending } from "../utils/db-update-state.js";
+import { dbReady, dbDownloadNeeded, dbDownloadSize, dbEvicted, swUpdatePending } from "../utils/db-update-state.js";
+import { clearOfflineDbMarker, markOfflineDbInstalled } from "../utils/offline-marker.js";
 import { searchQuery } from "../utils/search-state.js";
 
 const props = defineProps<{ f7route: any }>();
@@ -370,8 +382,10 @@ async function startDownload() {
     await downloadDb((loaded, total) => {
       dbDownloadProgress.value = Math.round((loaded / total) * 100);
     });
+    markOfflineDbInstalled();
     dbReady.value = true;
     dbDownloadNeeded.value = false;
+    dbEvicted.value = false;
     dbDownloading.value = false;
     loadHomeScreen();
   } catch (err) {
@@ -382,6 +396,12 @@ async function startDownload() {
       ? t("db.downloadFailed")
       : msg || t("db.downloadFailed");
   }
+}
+
+/** User acknowledged the eviction notice and keeps using online search. */
+function dismissEvicted() {
+  clearOfflineDbMarker();
+  dbEvicted.value = false;
 }
 
 function onPageVisible() {
@@ -1010,6 +1030,24 @@ watch(results, (newResults) => {
 .online-home-browse {
   margin-top: 8px;
   font-size: 0.9rem;
+}
+.evicted-notice {
+  max-width: 520px;
+  margin: 20px auto 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.evicted-notice p {
+  margin: 0 0 8px;
+}
+.evicted-title {
+  font-size: 0.95rem;
+}
+.evicted-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
 }
 .offline-banner {
   max-width: 460px;

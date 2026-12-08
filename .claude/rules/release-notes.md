@@ -36,3 +36,11 @@ When writing a new release: create `N+1.txt` in all four changelogs dirs, then c
 **Locales** — always write EN and DE versions together. The DE version must be a faithful translation, not paraphrased differently.
 
 **Tone** — describe what the user gets, not what was implemented. "Verb pages now show preposition badges" not "added preposition badge rendering to VerbConjugation.vue".
+
+## Store listing & keywords (names, subtitles, keywords, descriptions)
+
+- Strategy, cross-localization rules and the current keyword strings live in `store/ASO.md`; voice and must-mention differentiators in `store/TONE.md`. Update `ASO.md` (new "Round N" section) whenever keywords, names or subtitles change.
+- Keyword demand without paid tools: `npx tsx scripts/aso-research.ts --country us|gb|de` (terms in `config/aso-terms.json`, reports in `reports/aso-*`). Check a term's score before adding it — most grammar terms (declension, gender, nouns, CEFR levels) are never searched in US/UK.
+- Validate limits before committing: iOS name/subtitle 30, keywords 100, promo text 170; Play title 30, short description 80; descriptions 4000.
+- Only claim features the app has — verify against the code (e.g. conjugation tables cover Präsens/Präteritum/Konjunktiv/imperative, not "every tense"; verb prepositions come from `data/rules/verb-prepositions.json`).
+- Android full descriptions are generated from the iOS ones (uppercase headers → `<b>Sentence case</b>`, plus one extra opening sentence with "German dictionary" for Play's description indexing). Keep them in sync.

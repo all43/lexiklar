@@ -8,15 +8,17 @@ import {
   renderSitemapUrlSet,
   renderWordPage,
   type SeoWordRow,
-} from "../src/seo/renderer";
-import { detectSeoLocale, parseAcceptLanguage } from "../src/seo/i18n";
+} from "../src/seo/renderer.js";
+import { detectSeoLocale, parseAcceptLanguage } from "../src/seo/i18n.js";
+import { WEB_DB_CACHE_KEY, WEB_DB_CACHE_NAME } from "../src/utils/db-paths.js";
+import { readFileSync } from "fs";
 import {
   buildSyncSqlBatches,
   computeSeoDiff,
   computeSeoRow,
   type LocalExampleRow,
   type LocalWordRow,
-} from "../scripts/sync-d1-seo";
+} from "../scripts/sync-d1-seo.js";
 
 describe("SEO renderer", () => {
   it("encodes umlauts and special characters per path segment", () => {
@@ -69,6 +71,11 @@ describe("SEO renderer", () => {
     expect(html).toContain('href="/word/verbs/machen/"');
     expect(html).toContain('href="/word/nouns/%C3%84rger/"');
     expect(html).toContain("That only causes trouble.");
+    expect(html).toContain('<span class="badge badge-freq">#420</span>');
+    expect(html).toContain('caches.has("lexiklar-db-v1")');
+    expect(html).toContain('c.match("/cache/lexiklar.db")');
+    expect(html).toContain("lexiklar_offline=1");
+    expect(html).not.toContain("lexiklar-db-version");
 
     const htmlDe = renderWordPage(row, "de");
     expect(htmlDe).toContain('<html lang="de">');
@@ -77,6 +84,27 @@ describe("SEO renderer", () => {
     expect(htmlDe).toContain("App öffnen");
     expect(htmlDe).not.toContain("Meanings &amp; Translations");
     expect(htmlDe).not.toContain("Web Offline Mode");
+  });
+
+  it("escapes HTML-special characters in the plain text of linked examples", () => {
+    const row: SeoWordRow = {
+      file: "verbs/erhalten",
+      lemma: "erhalten",
+      pos: "VERB",
+      gender: null,
+      article: null,
+      frequency: null,
+      gloss_en: null,
+      data: JSON.stringify({ word: "erhalten", senses: [{ gloss_en: "preserve", example_ids: ["ex1"] }] }),
+      examples: JSON.stringify({
+        ex1: { text_linked: "sum, eō (it <it< *h) & <[[Feuer|nouns/Feuer#3]] Ihrer Wahl> [[erhalten|verbs/erhalten#2]]." },
+      }),
+    };
+    const html = renderWordPage(row, "en");
+    expect(html).toContain(
+      'sum, eō (it &lt;it&lt; *h) &amp; &lt;<a href="/word/nouns/Feuer/" class="example-word-link">Feuer</a> Ihrer Wahl&gt; <a href="/word/verbs/erhalten/" class="example-word-link">erhalten</a>.',
+    );
+    expect(html).not.toContain("<it<");
   });
 
   it("detects locale from query param, cookie, Accept-Language, and defaults to en", () => {
@@ -260,6 +288,16 @@ describe("SEO renderer", () => {
   });
 });
 
+describe("service worker /word/ route", () => {
+  it("checks the same offline DB cache name and key as db.ts", () => {
+    // The SW handler in vite.config.ts is serialized by Workbox, so it inlines these literals.
+    const config = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf-8");
+    expect(config).toContain(`caches.has('${WEB_DB_CACHE_NAME}')`);
+    expect(config).toContain(`caches.open('${WEB_DB_CACHE_NAME}')`);
+    expect(config).toContain(`dbCache.match('${WEB_DB_CACHE_KEY}')`);
+  });
+});
+
 describe("D1 SEO incremental sync helpers", () => {
   const baseWord: LocalWordRow = {
     file: "nouns/Tisch",
@@ -309,6 +347,17 @@ describe("D1 SEO incremental sync helpers", () => {
     expect(diff.unchanged).toBe(1);
     expect(diff.toUpsert.map((r) => r.file)).toEqual(["verbs/gehen"]);
     expect(diff.toDelete).toEqual(["nouns/Removed"]);
+  });
+
+  it("never deletes remote rows on a partial (--limit) sync", () => {
+    const rowA = computeSeoRow(baseWord, makeExamples());
+    const remote = new Map<string, string>([
+      ["nouns/Tisch", "stale-hash"],
+      ["verbs/gehen", "other-hash"],
+    ]);
+    const diff = computeSeoDiff([rowA], remote, { allowDeletes: false });
+    expect(diff.toUpsert.map((r) => r.file)).toEqual(["nouns/Tisch"]);
+    expect(diff.toDelete).toEqual([]);
   });
 
   it("generates escaped SQL batches respecting statement limits", () => {

@@ -18,6 +18,8 @@ export default defineConfig({
     VitePWA({
       injectRegister: false,
       registerType: 'prompt',
+      // Favicon must be precached, or the browser hits the network for it on every launch.
+      includeAssets: ['icon.svg'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,woff,ttf,ico}'],
         globIgnores: ['data/**', 'sqlite3/**', 'assets/databases/**', '**/sqlite3-worker1-*', '**/sqlite3-opfs-*'],
@@ -32,6 +34,41 @@ export default defineConfig({
           /^\/sitemap/,
         ],
         runtimeCaching: [
+          {
+            // /word/* navigations (excluded from navigateFallback above):
+            //  - offline DB cached → open the app from the precache, no network at all;
+            //  - no DB → network first, i.e. the SSR word page (Pages Function);
+            //  - no DB and no network → still open the app (it shows the download prompt).
+            // Workbox serializes these functions into sw.js, so they cannot reference
+            // anything outside their own body. The cache name/key literals must match
+            // WEB_DB_CACHE_NAME / WEB_DB_CACHE_KEY in src/utils/db-paths.ts
+            // (asserted by tests/seo-d1.test.ts).
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && url.pathname.startsWith('/word/'),
+            handler: async ({ request }) => {
+              const appShell = () => caches.match('/index.html', { ignoreSearch: true });
+              let hasDb = false;
+              try {
+                if (await caches.has('lexiklar-db-v1')) {
+                  const dbCache = await caches.open('lexiklar-db-v1');
+                  hasDb = !!(await dbCache.match('/cache/lexiklar.db'));
+                }
+              } catch {
+                // Cache API unavailable — treat as no DB
+              }
+              if (hasDb) {
+                const shell = await appShell();
+                if (shell) return shell;
+              }
+              try {
+                return await fetch(request);
+              } catch (err) {
+                const shell = await appShell();
+                if (shell) return shell;
+                throw err;
+              }
+            },
+          },
           {
             urlPattern: /\/data\/db-version\.txt$/,
             handler: 'NetworkFirst',

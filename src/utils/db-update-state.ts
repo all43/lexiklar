@@ -14,6 +14,12 @@ export const dbReady = ref(false);
 /** True when DB is not bundled/cached and needs user-confirmed download. */
 export const dbDownloadNeeded = ref(false);
 
+/**
+ * Web only: the offline DB had been downloaded in this browser but is gone now —
+ * the browser evicted it. Drives the "your offline dictionary was removed" notice.
+ */
+export const dbEvicted = ref(false);
+
 /** Compressed download size in bytes from manifest, null until fetched. */
 export const dbDownloadSize = ref<number | null>(null);
 

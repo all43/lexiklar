@@ -3,7 +3,8 @@
  * verb conjugation metadata, adjective declension).
  *
  * Pure TypeScript with zero Vue/DOM/Node dependencies so it is shared directly
- * between Vue components (`packages/shared/src/components/*.vue`) and
+ * between the app and admin Vue components (`src/components/*.vue`,
+ * `packages/shared/src/components/*.vue`) and
  * Cloudflare Pages SSR (`src/seo/renderer.ts`).
  */
 

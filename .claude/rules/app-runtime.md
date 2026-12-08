@@ -172,7 +172,11 @@ Configured via `vite-plugin-pwa` in `vite.config.ts`. Capacitor provides no PWA 
   - `db-version.txt` → `NetworkFirst` (always check for fresh version)
   - `lexiklar.db` → `CacheFirst` (large file, versioned by db.ts Cache API logic)
   - `sqlite3.wasm` → `CacheFirst` (stable binary, rarely changes)
-- **NavigateFallback**: `index.html` for SPA routing
+- **NavigateFallback**: `index.html` for SPA routing — except `/word/`, `/words/`, `/api/`, `/sitemap*` (denylisted, these have Cloudflare Pages Functions)
+- **`/word/*` navigations** (custom route in `vite.config.ts`): offline DB cached (`WEB_DB_CACHE_NAME` / `WEB_DB_CACHE_KEY` in `db-paths.ts`) → precached app shell, **no network**; no DB → network (SSR word page); no DB + offline → app shell. Rule: with the DB present the web app makes no network calls except update checks. The handler is serialized by Workbox, so it inlines the cache name/key literals — `tests/seo-d1.test.ts` asserts they match `db-paths.ts`
+- **Favicon** (`icon.svg`) is precached via `includeAssets` — without a declared, precached icon the browser fetches `/favicon.ico` on every launch
+
+**Browser-evicted DB** (`src/utils/offline-marker.ts`): after a download, `POST /api/offline-marker` sets a server-side cookie `lexiklar_offline=1` (400 days) and the app calls `navigator.storage.persist()`. A server-set cookie survives what wipes the Cache API (Safari's 7-day purge of script-writable storage, quota eviction), so "no DB + cookie" = the browser removed it → `dbEvicted` → SearchPage shows a "your offline dictionary was removed" notice (download again / continue online), and SSR word pages swap their offline card text. `cacheClear()` deletes the cookie, since an app-initiated removal (Settings, corruption, schema bump) is not an eviction.
 
 **Update flow** (`registerType: 'prompt'`):
 - When a new SW is detected, `PwaUpdatePrompt.vue` shows a toast at the bottom of the screen
@@ -296,3 +300,7 @@ Cloudflare Worker at `reports.lexiklar.app` — stores user reports (missing wor
 **View reports**: `curl -H "Authorization: Bearer <token>" https://reports.lexiklar.app/reports`
 
 Client-side: `src/utils/report.ts` sends reports to `https://reports.lexiklar.app/report`.
+
+## In-app review prompt (`src/utils/review-prompt.ts`)
+
+Native only (`@capawesome/capacitor-app-review`). Asks for a rating after 15 word-page opens across 3 distinct days, at most once per native app version, only when no search field is focused and no toast/dialog/sheet is open. State in `REVIEW_STATE_KEY` (storage.ts). Triggered from `WordPage.vue`; Settings has a native-only "Rate Lexiklar" row that opens the store page (`APP_STORE_ID`). The OS decides whether the sheet actually appears (iOS: max 3/year).

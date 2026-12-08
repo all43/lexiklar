@@ -133,6 +133,9 @@ export interface SeoStrings {
   offlineDesc: string;
   offlineActiveHeading: string;
   offlineActiveBtn: string;
+  offlineEvictedHeading: string;
+  offlineEvictedDesc: string;
+  offlineEvictedBtn: string;
   webOfflineBtn: string;
   ctaHeading: string;
   ctaDesc: string;
@@ -282,6 +285,9 @@ const STRINGS: Record<SeoLocale, SeoStrings> = {
     offlineDesc: "Use Lexiklar without internet on flights, trains, or while traveling — completely ad-free.",
     offlineActiveHeading: "⚡️ Offline database active in browser",
     offlineActiveBtn: "Open interactive app",
+    offlineEvictedHeading: "Your offline dictionary was removed",
+    offlineEvictedDesc: "Your browser deleted the downloaded dictionary to free up storage (it does this for sites not opened for a while, or when space is low). Download it again to keep using Lexiklar offline.",
+    offlineEvictedBtn: "Download again",
     webOfflineBtn: "Web Offline Mode",
     ctaHeading: "Learn German with full grammar depth",
     ctaDesc:
@@ -403,6 +409,9 @@ const STRINGS: Record<SeoLocale, SeoStrings> = {
     offlineDesc: "Nutze Lexiklar ohne Internet auf Reisen, im Flugzeug oder in der Bahn — komplett ohne Werbung.",
     offlineActiveHeading: "⚡️ Offline-Datenbank im Browser aktiv",
     offlineActiveBtn: "Interaktive App starten",
+    offlineEvictedHeading: "Dein Offline-Wörterbuch wurde entfernt",
+    offlineEvictedDesc: "Dein Browser hat das heruntergeladene Wörterbuch gelöscht, um Speicherplatz freizugeben (das passiert bei Websites, die länger nicht geöffnet wurden, oder bei knappem Speicher). Lade es erneut herunter, um Lexiklar weiter offline zu nutzen.",
+    offlineEvictedBtn: "Erneut laden",
     webOfflineBtn: "Web Offline-Modus",
     ctaHeading: "Lerne Deutsch mit voller Grammatik-Tiefe",
     ctaDesc:
