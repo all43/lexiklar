@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   encodeWordPath,
+  formatGlossEn,
   renderDirectoryIndex,
   renderPosDirectoryPage,
   renderSitemapIndex,
@@ -79,13 +80,21 @@ describe("SEO renderer", () => {
     expect(html).toContain('href="/words/proper-noun/?page=3"');
   });
 
+  it("formats JSON-array gloss_en values cleanly and falls back for plain strings", () => {
+    expect(formatGlossEn('["first","firstly","a","b"]')).toBe("first, firstly, a");
+    expect(formatGlossEn("table")).toBe("table");
+    expect(formatGlossEn(null)).toBe("");
+  });
+
   it("renders directory index and sitemaps", () => {
     const dir = renderDirectoryIndex(
       [{ pos: "NOUN", count: 10000 }],
-      [{ lemma: "Tisch", file: "nouns/Tisch", gloss_en: "table", article: "der" }],
+      [{ lemma: "Tisch", file: "nouns/Tisch", gloss_en: '["table","desk"]', article: "der" }],
     );
     expect(dir).toContain('href="/words/noun/"');
     expect(dir).toContain('href="/word/nouns/Tisch/"');
+    expect(dir).toContain("table, desk");
+    expect(dir).toContain('id="searchDropdown"');
 
     const indexXml = renderSitemapIndex("2026-12-08");
     expect(indexXml).toContain("https://lexiklar.app/sitemap-nouns.xml");

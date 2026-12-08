@@ -60,9 +60,22 @@ import App from "./App.vue";
 
   // Deep-link support: seed browser history with "/" so the back button
   // returns to home instead of leaving the app.
-  const path = window.location.pathname;
+  // Also handles `/?launch=/word/...` handoff from SSR word pages.
+  const searchParams = new URLSearchParams(window.location.search);
+  const launchParam = searchParams.get("launch");
+  const isValidLaunch =
+    launchParam !== null &&
+    !launchParam.startsWith("//") &&
+    (launchParam.startsWith("/word/") ||
+      launchParam.startsWith("/search/") ||
+      launchParam.startsWith("/grammar/"));
+
+  const useLaunch =
+    isValidLaunch && (dbReady.value || launchParam.startsWith("/grammar/"));
+
+  const path = useLaunch ? launchParam.split("?")[0] : window.location.pathname;
+  const fullUrl = useLaunch ? launchParam : path + window.location.search;
   if (path.startsWith("/word/") || path.startsWith("/search/") || path.startsWith("/grammar/")) {
-    const fullUrl = path + window.location.search;
     window.history.replaceState(null, "", "/");
     // For grammar subpages, insert the /grammar/ index as an intermediate history entry
     // so that pressing back from e.g. /grammar/noun-gender/ lands on /grammar/ (not /).

@@ -81,6 +81,29 @@ export function escapeXml(str: unknown): string {
   return escapeHtml(str);
 }
 
+/**
+ * Format `words.gloss_en` for display. In SQLite it is stored as a JSON array
+ * of short English glosses (e.g. `["table","desk"]`); fall back to plain string.
+ */
+export function formatGlossEn(raw: string | null | undefined, maxItems = 3): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr)) {
+        return arr
+          .filter((x): x is string => typeof x === "string" && x.length > 0)
+          .slice(0, maxItems)
+          .join(", ");
+      }
+    } catch {
+      // fall through to raw string
+    }
+  }
+  return trimmed;
+}
+
 /** URL-encode each path segment of a word file key (e.g. "nouns/Ärger" -> "nouns/%C3%84rger"). */
 export function encodeWordPath(fileKey: string): string {
   return fileKey
@@ -226,7 +249,55 @@ a:hover { text-decoration: underline; }
   fill: var(--color-text-secondary);
   width: 16px;
   height: 16px;
+  pointer-events: none;
 }
+.search-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  z-index: 200;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.search-dropdown.open { display: block; }
+.search-result {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  color: var(--color-text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-border);
+}
+.search-result:last-child { border-bottom: none; }
+.search-result:hover, .search-result.active {
+  background: var(--color-bg);
+  text-decoration: none;
+}
+.search-result-main { display: flex; flex-direction: column; min-width: 0; }
+.search-result-word { font-weight: 700; font-size: 0.95rem; }
+.search-result-gloss {
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-result-pos {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+.search-empty { padding: 12px 14px; font-size: 0.88rem; color: var(--color-text-secondary); }
 .app-cta-btn {
   background: var(--color-primary);
   color: #fff !important;
@@ -347,6 +418,140 @@ footer.page-footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid 
 `;
 
 // -------------------------------------------------------------
+// Shared Top Nav & Live Search Script
+// -------------------------------------------------------------
+
+function renderTopNav(encodedWordPath?: string): string {
+  const appHref = encodedWordPath ? `lexiklar://word/${encodedWordPath}/` : "/";
+  const appLabel = encodedWordPath ? "App öffnen" : "App starten";
+  return `<header class="top-nav">
+    <a href="/" class="brand-link">
+      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
+      <span>Lexiklar</span>
+    </a>
+    <div class="nav-search">
+      <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <input type="search" placeholder="Deutsches Wort suchen…" id="searchInput" autocomplete="off" aria-label="Deutsches Wort suchen" aria-autocomplete="list" aria-controls="searchDropdown">
+      <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
+    </div>
+    <a href="${appHref}" class="app-cta-btn" title="In der Lexiklar App öffnen">
+      <span>${appLabel}</span>
+    </a>
+  </header>`;
+}
+
+const LIVE_SEARCH_SCRIPT = `<script>
+(function() {
+  var input = document.getElementById('searchInput');
+  var dropdown = document.getElementById('searchDropdown');
+  if (!input || !dropdown) return;
+  var timer = null;
+  var ctrl = null;
+  var items = [];
+  var activeIdx = -1;
+
+  function close() {
+    dropdown.classList.remove('open');
+    activeIdx = -1;
+  }
+
+  function updateActive() {
+    var els = dropdown.querySelectorAll('.search-result');
+    for (var i = 0; i < els.length; i++) {
+      els[i].classList.toggle('active', i === activeIdx);
+    }
+  }
+
+  function render(results, q) {
+    dropdown.textContent = '';
+    items = results || [];
+    activeIdx = -1;
+    if (!items.length) {
+      var empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = 'No instant match for "' + q + '" — press Enter for full search';
+      dropdown.appendChild(empty);
+      dropdown.classList.add('open');
+      return;
+    }
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i];
+      var a = document.createElement('a');
+      a.className = 'search-result';
+      a.href = r.href;
+      a.setAttribute('role', 'option');
+      var main = document.createElement('div');
+      main.className = 'search-result-main';
+      var word = document.createElement('div');
+      word.className = 'search-result-word';
+      if (r.article) {
+        var art = document.createElement('span');
+        art.className = r.gender === 'M' ? 'gender-m' : r.gender === 'F' ? 'gender-f' : r.gender === 'N' ? 'gender-n' : '';
+        art.textContent = r.article + ' ';
+        word.appendChild(art);
+      }
+      word.appendChild(document.createTextNode(r.lemma));
+      main.appendChild(word);
+      if (r.gloss_en) {
+        var gloss = document.createElement('div');
+        gloss.className = 'search-result-gloss';
+        gloss.textContent = r.gloss_en;
+        main.appendChild(gloss);
+      }
+      var pos = document.createElement('span');
+      pos.className = 'search-result-pos';
+      pos.textContent = r.pos;
+      a.appendChild(main);
+      a.appendChild(pos);
+      dropdown.appendChild(a);
+    }
+    dropdown.classList.add('open');
+  }
+
+  input.addEventListener('input', function() {
+    var q = input.value.trim();
+    clearTimeout(timer);
+    if (ctrl) { ctrl.abort(); ctrl = null; }
+    if (!q) { items = []; close(); return; }
+    timer = setTimeout(function() {
+      ctrl = new AbortController();
+      fetch('/api/search?q=' + encodeURIComponent(q), { signal: ctrl.signal })
+        .then(function(res) { return res.ok ? res.json() : { results: [] }; })
+        .then(function(data) { render(data.results || [], q); })
+        .catch(function() {});
+    }, 180);
+  });
+
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowDown' && items.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % items.length;
+      updateActive();
+    } else if (e.key === 'ArrowUp' && items.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + items.length) % items.length;
+      updateActive();
+    } else if (e.key === 'Escape') {
+      close();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeIdx >= 0 && items[activeIdx]) {
+        window.location.href = items[activeIdx].href;
+      } else if (items.length > 0) {
+        window.location.href = items[0].href;
+      } else if (input.value.trim()) {
+        window.location.href = '/search/' + encodeURIComponent(input.value.trim()) + '/';
+      }
+    }
+  });
+
+  document.addEventListener('click', function(e) {
+    if (!input.parentElement.contains(e.target)) close();
+  });
+})();
+</script>`;
+
+// -------------------------------------------------------------
 // Word Page Renderer
 // -------------------------------------------------------------
 
@@ -381,7 +586,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   const canonicalUrl = `${BASE_URL}/word/${encodedPath}/`;
 
   const senses = (data.senses as Record<string, unknown>[] | undefined) || [];
-  const firstGlossEn = String(senses[0]?.gloss_en || wordRow.gloss_en || "");
+  const firstGlossEn = String(senses[0]?.gloss_en || formatGlossEn(wordRow.gloss_en, 1) || "");
   const titleArticle = article ? `${article} ` : "";
 
   let pageTitle = `${titleArticle}${rawWord} — Meaning, Declension & Conjugation | Lexiklar`;
@@ -691,19 +896,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  <header class="top-nav">
-    <a href="/" class="brand-link">
-      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
-      <span>Lexiklar</span>
-    </a>
-    <div class="nav-search">
-      <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <input type="search" placeholder="Deutsches Wort suchen…" id="searchInput" autocomplete="off" onkeydown="if(event.key==='Enter')window.location.href='/search/'+encodeURIComponent(this.value)+'/'">
-    </div>
-    <a href="lexiklar://word/${encodedPath}/" class="app-cta-btn" title="In der Lexiklar App öffnen">
-      <span>App öffnen</span>
-    </a>
-  </header>
+  ${renderTopNav(encodedPath)}
 
   <main class="container">
     <div class="usp-bar">
@@ -751,7 +944,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
       <div class="offline-actions">
         <a href="https://apps.apple.com/app/id6761269667" class="btn-offline-action" target="_blank" rel="noopener"><span> iOS App</span></a>
         <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="btn-offline-action" target="_blank" rel="noopener"><span>Android App</span></a>
-        <a href="/?start=download" class="btn-offline-action btn-offline-primary" id="btnWebOffline"><span>Web Offline-Modus</span></a>
+        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline"><span>Web Offline-Modus</span></a>
       </div>
     </div>
 
@@ -780,6 +973,7 @@ export function renderWordPage(wordRow: SeoWordRow): string {
     </footer>
   </main>
 
+  ${LIVE_SEARCH_SCRIPT}
   <script>
     if ('caches' in window) {
       caches.open('lexiklar-db-version').then(function(c) {
@@ -824,12 +1018,7 @@ export function renderDirectoryIndex(
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  <header class="top-nav">
-    <a href="/" class="brand-link">
-      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
-      <span>Lexiklar</span>
-    </a>
-  </header>
+  ${renderTopNav()}
   <main class="container">
     <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">Deutsches Wörterbuch (Dictionary Directory)</h1>
     <p style="color:var(--color-text-secondary); margin-bottom:24px;">
@@ -870,12 +1059,13 @@ export function renderDirectoryIndex(
           <a href="/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
             ${w.article ? `<span style="font-weight:700; opacity:0.8;">${escapeHtml(w.article)} </span>` : ""}${escapeHtml(w.lemma)}
           </a>
-          ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(w.gloss_en)}</div>` : ""}
+          ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(formatGlossEn(w.gloss_en))}</div>` : ""}
         </div>`,
         )
         .join("")}
     </div>
   </main>
+  ${LIVE_SEARCH_SCRIPT}
 </body>
 </html>`;
 }
@@ -909,12 +1099,7 @@ export function renderPosDirectoryPage(
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  <header class="top-nav">
-    <a href="/" class="brand-link">
-      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
-      <span>Lexiklar</span>
-    </a>
-  </header>
+  ${renderTopNav()}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">Startseite</a><span>&gt;</span>
@@ -931,13 +1116,14 @@ export function renderPosDirectoryPage(
           <a href="/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
             ${w.article ? `<span style="font-weight:700; opacity:0.8;">${escapeHtml(w.article)} </span>` : ""}${escapeHtml(w.lemma)}
           </a>
-          ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(w.gloss_en)}</div>` : ""}
+          ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(formatGlossEn(w.gloss_en))}</div>` : ""}
         </div>`,
         )
         .join("")}
     </div>
     ${prevLink || nextLink ? `<nav class="pagination" aria-label="Pagination">${prevLink}<span>Page ${page} / ${totalPages}</span>${nextLink}</nav>` : ""}
   </main>
+  ${LIVE_SEARCH_SCRIPT}
 </body>
 </html>`;
 }
@@ -958,12 +1144,7 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[]): string {
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  <header class="top-nav">
-    <a href="/" class="brand-link">
-      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
-      <span>Lexiklar</span>
-    </a>
-  </header>
+  ${renderTopNav()}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">Startseite</a><span>&gt;</span>
@@ -996,6 +1177,7 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[]): string {
         .join("")}
     </div>
   </main>
+  ${LIVE_SEARCH_SCRIPT}
 </body>
 </html>`;
 }
@@ -1016,12 +1198,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[]): string {
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  <header class="top-nav">
-    <a href="/" class="brand-link">
-      <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
-      <span>Lexiklar</span>
-    </a>
-  </header>
+  ${renderTopNav()}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">Startseite</a><span>&gt;</span>
@@ -1057,6 +1234,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[]): string {
         .join("")}
     </div>
   </main>
+  ${LIVE_SEARCH_SCRIPT}
 </body>
 </html>`;
 }
