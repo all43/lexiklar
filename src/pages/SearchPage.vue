@@ -1023,7 +1023,7 @@ watch(results, (newResults) => {
   padding: 6px 12px;
   border-radius: 16px;
   border: 1px solid var(--f7-list-item-border-color, rgba(0, 0, 0, 0.12));
-  background: var(--f7-list-bg-color, #fff);
+  background: var(--f7-block-bg-color, #f4f4f4);
   color: var(--f7-text-color);
   text-decoration: none;
 }
