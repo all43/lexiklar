@@ -313,7 +313,11 @@ a:hover { text-decoration: underline; }
   gap: 6px;
 }
 .app-cta-btn:hover { background: var(--color-primary-hover); text-decoration: none; }
-.nav-actions { display: flex; align-items: center; gap: 8px; }
+.nav-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (max-width: 640px) {
+  .top-nav { flex-wrap: wrap; row-gap: 10px; }
+  .nav-search { order: 3; flex: 1 0 100%; max-width: none; }
+}
 .lang-switch {
   display: inline-flex;
   border: 1px solid var(--color-border);
@@ -831,8 +835,16 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
 
   // Adjective Declension Table
   let adjDeclHtml = "";
-  if (pos === "adjective") {
-    const stem = rawWord.replace(/(e|en|er|el)$/, "") || rawWord;
+  if (pos === "adjective" && !data.is_indeclinable) {
+    const stem = String(data.declension_stem || rawWord);
+    const isRegular = data.declension_regular !== false;
+    const irregularWeak = (data.declension as { weak?: Record<string, Record<string, string>> } | undefined)?.weak;
+    const adjCell = (g: "masc" | "fem" | "neut" | "plural", c: "nom" | "acc" | "dat" | "gen", ending: string): string => {
+      if (!isRegular && irregularWeak?.[g]?.[c]) {
+        return escapeHtml(irregularWeak[g][c]);
+      }
+      return `${escapeHtml(stem)}<span class="decl-ending">${ending}</span>`;
+    };
     adjDeclHtml = `
       <section class="grammar-section">
         <h2 class="section-title">${escapeHtml(t.adjDeclHeading)}</h2>
@@ -859,31 +871,31 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
             <tbody>
               <tr>
                 <th>Nominativ</th>
-                <td><span class="gender-m">der</span> ${escapeHtml(stem)}<span class="decl-ending">e</span></td>
-                <td><span class="gender-f">die</span> ${escapeHtml(stem)}<span class="decl-ending">e</span></td>
-                <td><span class="gender-n">das</span> ${escapeHtml(stem)}<span class="decl-ending">e</span></td>
-                <td>die ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
+                <td><span class="gender-m">der</span> ${adjCell("masc", "nom", "e")}</td>
+                <td><span class="gender-f">die</span> ${adjCell("fem", "nom", "e")}</td>
+                <td><span class="gender-n">das</span> ${adjCell("neut", "nom", "e")}</td>
+                <td>die ${adjCell("plural", "nom", "en")}</td>
               </tr>
               <tr>
                 <th>Akkusativ</th>
-                <td><span class="gender-m">den</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td><span class="gender-f">die</span> ${escapeHtml(stem)}<span class="decl-ending">e</span></td>
-                <td><span class="gender-n">das</span> ${escapeHtml(stem)}<span class="decl-ending">e</span></td>
-                <td>die ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
+                <td><span class="gender-m">den</span> ${adjCell("masc", "acc", "en")}</td>
+                <td><span class="gender-f">die</span> ${adjCell("fem", "acc", "e")}</td>
+                <td><span class="gender-n">das</span> ${adjCell("neut", "acc", "e")}</td>
+                <td>die ${adjCell("plural", "acc", "en")}</td>
               </tr>
               <tr>
                 <th>Dativ</th>
-                <td><span class="gender-m">dem</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td><span class="gender-f">der</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td><span class="gender-n">dem</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td>den ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
+                <td><span class="gender-m">dem</span> ${adjCell("masc", "dat", "en")}</td>
+                <td><span class="gender-f">der</span> ${adjCell("fem", "dat", "en")}</td>
+                <td><span class="gender-n">dem</span> ${adjCell("neut", "dat", "en")}</td>
+                <td>den ${adjCell("plural", "dat", "en")}</td>
               </tr>
               <tr>
                 <th>Genitiv</th>
-                <td><span class="gender-m">des</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td><span class="gender-f">der</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td><span class="gender-n">des</span> ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
-                <td>der ${escapeHtml(stem)}<span class="decl-ending">en</span></td>
+                <td><span class="gender-m">des</span> ${adjCell("masc", "gen", "en")}</td>
+                <td><span class="gender-f">der</span> ${adjCell("fem", "gen", "en")}</td>
+                <td><span class="gender-n">des</span> ${adjCell("neut", "gen", "en")}</td>
+                <td>der ${adjCell("plural", "gen", "en")}</td>
               </tr>
             </tbody>
           </table>

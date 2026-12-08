@@ -125,6 +125,35 @@ describe("SEO renderer", () => {
     expect(html).toContain('href="/words/proper-noun/?page=3"');
   });
 
+  it("preserves -en adjective stems and omits declension for indeclinable adjectives", () => {
+    const adjRow: SeoWordRow = {
+      file: "adjectives/abgeschlossen",
+      lemma: "abgeschlossen",
+      pos: "ADJECTIVE",
+      gender: null,
+      article: null,
+      frequency: 1200,
+      gloss_en: '["completed"]',
+      data: JSON.stringify({
+        word: "abgeschlossen",
+        declension_regular: true,
+        declension_stem: "abgeschlossen",
+        senses: [{ gloss_en: "completed" }],
+      }),
+      examples: "{}",
+    };
+    const html = renderWordPage(adjRow, "en");
+    expect(html).toContain('abgeschlossen<span class="decl-ending">e</span>');
+    expect(html).toContain('abgeschlossen<span class="decl-ending">en</span>');
+    expect(html).not.toContain('abgeschloss<span class="decl-ending">e</span>');
+
+    const indeclHtml = renderWordPage(
+      { ...adjRow, data: JSON.stringify({ word: "lila", is_indeclinable: true, senses: [] }) },
+      "en",
+    );
+    expect(indeclHtml).not.toContain('<table class="grammar-table"');
+  });
+
   it("formats JSON-array gloss_en values cleanly and falls back for plain strings", () => {
     expect(formatGlossEn('["first","firstly","a","b"]')).toBe("first, firstly, a");
     expect(formatGlossEn("table")).toBe("table");
