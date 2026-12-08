@@ -1,7 +1,7 @@
 <template>
   <f7-page name="search" :with-subnavbar="searchBarMode === 'subnavbar'" :class="{ 'page-searchbar-bottom': searchBarMode === 'bottom' }" @page:tabshow="onPageVisible" @page:afterin="onPageVisible">
     <f7-navbar title="Lexiklar">
-      <f7-subnavbar v-if="searchBarMode === 'subnavbar' && isDbReady" :inner="false">
+      <f7-subnavbar v-if="searchBarMode === 'subnavbar' && canSearch" :inner="false">
         <f7-searchbar
           custom-search
           :value="searchQuery"
@@ -14,19 +14,19 @@
       </f7-subnavbar>
     </f7-navbar>
 
-    <!-- ═══ DB not loaded ═══ -->
-    <f7-block v-if="!isDbReady && !loading && !isSwUpdatePending" class="text-align-center db-error-block">
-      <!-- Download prompt (DB not bundled on web) -->
-      <template v-if="isDbDownloadNeeded && !dbDownloading">
+    <!-- ═══ DB not loaded / downloading ═══ -->
+    <f7-block v-if="(!canSearch || dbDownloading) && !loading && !isSwUpdatePending" class="text-align-center db-error-block">
+      <!-- Download in progress -->
+      <template v-if="dbDownloading">
+        <p><b>{{ t('db.downloading') }}</b></p>
+        <f7-progressbar :progress="dbDownloadProgress" />
+      </template>
+      <!-- Download prompt (fallback if online search unavailable) -->
+      <template v-else-if="isDbDownloadNeeded">
         <p><b>{{ t('db.downloadTitle') }}</b></p>
         <p class="text-secondary">{{ t('db.downloadHint', { size: dbDownloadSizeLabel }) }}</p>
         <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
         <f7-button fill @click="startDownload">{{ t('db.download') }}</f7-button>
-      </template>
-      <!-- Download in progress -->
-      <template v-else-if="dbDownloading">
-        <p><b>{{ t('db.downloading') }}</b></p>
-        <f7-progressbar :progress="dbDownloadProgress" />
       </template>
       <!-- Download failed or other error -->
       <template v-else>
@@ -37,7 +37,7 @@
     </f7-block>
 
     <!-- ═══ Search results (VL) — shown when a query is active ═══ -->
-    <template v-else-if="searchQuery.length >= 2 || searchQuery.toLowerCase() === 'i'">
+    <template v-else-if="canSearch && (searchQuery.length >= 2 || searchQuery.toLowerCase() === 'i')">
       <!-- Phrase suggestions from sequential searches -->
       <template v-if="phraseMatches.length">
         <f7-block-title>{{ t('search.matchingExpressions') }}</f7-block-title>
@@ -78,7 +78,8 @@
             :title="itemTitle(item)"
             :subtitle="itemGlosses(item)"
             :footer="itemFooter(item)"
-            :link="`/word/${item.file}/`"
+            :link="isOnlineSearchMode ? (item.href || `/word/${item.file}/`) : `/word/${item.file}/`"
+            :external="isOnlineSearchMode"
             :style="`top: ${vlData.topPosition}px`"
             :virtual-list-index="item.index"
           >
@@ -142,6 +143,22 @@
       </f7-block>
     </template>
 
+    <!-- ═══ Online web home (before offline DB is downloaded) ═══ -->
+    <template v-else-if="isOnlineSearchMode && !loading">
+      <f7-block class="online-home-card text-align-center">
+        <p class="text-secondary">{{ t('search.emptyHint') }}</p>
+        <p class="online-home-browse">
+          <a href="/words/" class="link external">{{ t('search.browseDirectory') }}</a>
+        </p>
+      </f7-block>
+      <f7-block strong inset class="text-align-center offline-banner">
+        <p><b>{{ t('db.downloadTitle') }}</b></p>
+        <p class="text-secondary">{{ t('db.downloadHint', { size: dbDownloadSizeLabel }) }}</p>
+        <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
+        <f7-button fill @click="startDownload">{{ t('db.download') }}</f7-button>
+      </f7-block>
+    </template>
+
     <!-- ═══ Home screen — shown when no query ═══ -->
     <template v-else-if="isDbReady && !loading">
       <!-- Recently Visited (excludes items already in Frequently Viewed) -->
@@ -190,7 +207,7 @@
       <f7-preloader />
     </f7-block>
 
-    <f7-subnavbar v-if="searchBarMode === 'bottom' && isDbReady" :inner="false" class="searchbar-bottom-toolbar">
+    <f7-subnavbar v-if="searchBarMode === 'bottom' && canSearch" :inner="false" class="searchbar-bottom-toolbar">
       <f7-searchbar
         custom-search
         :value="searchQuery"
@@ -206,6 +223,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { Capacitor } from "@capacitor/core";
 import { f7, theme as f7theme } from "framework7-vue";
 import { t } from "../js/i18n.js";
 import { submitReport } from "../utils/report.js";
@@ -235,6 +253,7 @@ import { searchQuery } from "../utils/search-state.js";
 const props = defineProps<{ f7route: any }>();
 
 interface SearchResultWithForm extends SearchResult {
+  href?: string;
   matchedForm?: string;
   articleMismatch?: string; // the wrong article the user typed (e.g. "der")
   articleCorrect?: string;  // the correct article for the matched form (may differ from singular gender)
@@ -280,13 +299,17 @@ const dbDownloading = ref(false);
 const dbDownloadProgress = ref(0);
 const dbDownloadError = ref("");
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let onlineSearchAbort: AbortController | null = null;
 let searchGen = 0;
 const showArticles = ref(getCached(SHOW_ARTICLES_KEY) !== "0");
 const searchBarPosition = ref<SearchBarPosition>((getCached(SEARCH_BAR_POSITION_KEY) || "auto") as SearchBarPosition);
 
 // --- Computed ---
+const isWeb = !Capacitor.isNativePlatform();
 const isDbReady = computed(() => dbReady.value);
 const isDbDownloadNeeded = computed(() => dbDownloadNeeded.value);
+const isOnlineSearchMode = computed(() => isWeb && !isDbReady.value && isDbDownloadNeeded.value);
+const canSearch = computed(() => isDbReady.value || isOnlineSearchMode.value);
 const isSwUpdatePending = computed(() => swUpdatePending.value);
 const dbDownloadSizeLabel = computed(() =>
   dbDownloadSize.value ? `${(dbDownloadSize.value / BYTES_PER_MB).toFixed(0)} MB` : "~50 MB",
@@ -440,6 +463,55 @@ async function search(q: string, gen: number) {
   try {
     updateBrowserUrl(q);
     searchError.value = false;
+
+    // Web-only online edge search fallback (never runs on native Capacitor apps)
+    if (isOnlineSearchMode.value) {
+      if (q.length < 2 && q.toLowerCase() !== "i") {
+        results.value = [];
+        suggestions.value = [];
+        phraseMatches.value = [];
+        loading.value = false;
+        return;
+      }
+      loading.value = true;
+      if (onlineSearchAbort) onlineSearchAbort.abort();
+      onlineSearchAbort = new AbortController();
+      const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=25`, {
+        signal: onlineSearchAbort.signal,
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = (await resp.json()) as {
+        results?: {
+          file: string;
+          href: string;
+          lemma: string;
+          pos: string;
+          article: string | null;
+          gender: string | null;
+          gloss_en: string;
+        }[];
+      };
+      if (gen !== searchGen) return;
+      results.value = (json.results || []).map((r, idx) => ({
+        id: idx + 1,
+        file: r.file,
+        href: r.href,
+        lemma: r.lemma,
+        pos: r.pos.toUpperCase(),
+        gender: r.gender,
+        frequency: null,
+        pluralDominant: false,
+        pluralForm: null,
+        accForm: null,
+        superlative: null,
+        glossEn: r.gloss_en ? [r.gloss_en] : null,
+      }));
+      suggestions.value = [];
+      phraseMatches.value = [];
+      loading.value = false;
+      return;
+    }
+
     if (q.length < 2) {
       if (q.toLowerCase() === "i") {
         const hits = await searchByLemma("ich");
@@ -644,6 +716,7 @@ async function search(q: string, gen: number) {
       return;
     }
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return;
     console.error("Search failed:", err);
     if (gen === searchGen) {
       searchError.value = true;
@@ -829,20 +902,24 @@ onMounted(() => {
   window.addEventListener('popstate', onPopState);
   // Restore search query from URL on page reload (e.g. /search/Bank/)
   const urlQuery = props.f7route?.params?.query as string | undefined;
-  if (!searchQuery.value && isDbReady.value && urlQuery) {
+  if (!searchQuery.value && canSearch.value && urlQuery) {
     searchQuery.value = decodeURIComponent(urlQuery);
     nextTick(() => f7.searchbar.get('#tab-search .page-current .searchbar')?.enable());
   }
 });
 onBeforeUnmount(() => {
   window.removeEventListener('popstate', onPopState);
+  if (onlineSearchAbort) {
+    onlineSearchAbort.abort();
+    onlineSearchAbort = null;
+  }
 });
-watch(isDbReady, applyPasteFix);
+watch(canSearch, applyPasteFix);
 watch(searchBarMode, applyPasteFix);
 
 // --- Watchers ---
 watch(searchQuery, (q) => {
-  if (!isDbReady.value) return;
+  if (!canSearch.value) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   const trimmed = q.trim();
   const gen = ++searchGen;
@@ -887,8 +964,19 @@ watch(results, (newResults) => {
 .db-error-block {
   padding-top: 30vh;
 }
-.db-error-block .button {
-  max-width: 200px;
-  margin: 16px auto 0;
+.db-error-block .button,
+.offline-banner .button {
+  max-width: 220px;
+  margin: 12px auto 0;
+}
+.online-home-card {
+  margin-top: 24px;
+}
+.online-home-browse {
+  margin-top: 10px;
+}
+.offline-banner {
+  max-width: 460px;
+  margin: 24px auto;
 }
 </style>
