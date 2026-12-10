@@ -24,13 +24,13 @@ To activate: add the en-GB localisation in App Store Connect and copy content fr
 | Field | en-US (global) | en-GB (UK + DE) | de-DE (DE) |
 |---|---|---|---|
 | Name (30) | `Lexiklar: German Dictionary` | same as en-US | `Lexiklar: Der Die Das Artikel` |
-| Subtitle (30) | `Der Die Das, Verbs & Grammar` | same as en-US | `Grammatik & Wörterbuch offline` |
+| Subtitle (30) | `Offline Der Die Das & Grammar` | same as en-US | `Grammatik & Wörterbuch offline` |
 
 Name and subtitle carry far more ranking weight than the keyword field. Deliberate overlaps: en-GB mirrors en-US so the brand reads the same in UK English; de-DE repeats `der die das` and `offline` because they are the two biggest relevant terms in the DE storefront and rank better from the primary locale's name/subtitle. Keyword fields have zero overlap within each storefront.
 
-**en-US (99/100)** — indexed in every storefront; only terms with measured demand (see round 5)
+**en-US (97/100)** — indexed in every storefront; only terms with measured demand (see rounds 5–6)
 ```
-offline,translator,vocabulary,conjugation,pronunciation,english,articles,finder,cases,learn,phrases
+verbs,translator,vocabulary,conjugation,pronunciation,english,articles,finder,cases,learn,phrases
 ```
 
 **de-DE (98/100)** — German terms only; en-US primary already covers English terms globally. `Finder` repeats en-US on purpose: keywords combine only within one locale, so `Artikel` (name) + `Finder` must both be in de-DE to match "artikel finder".
@@ -47,6 +47,12 @@ GCSE,declension,gender,nouns,adjectives,language,study,examples,sentences,wiktio
 ```
 words,declension,gender,nouns,adjectives,telc,wiktionary,dative,accusative,genitive,A2,B1,B2
 ```
+
+## Round 6 (2026-12-10): promote `offline` + surface free / no ads / typo search
+
+- **iOS (`en-US`, `en-GB`)**: Promoted `Offline` from the low-weight keyword field into the subtitle (`Offline Der Die Das & Grammar`, 29/30), moving `verbs` into `en-US/keywords.txt` (97/100) so zero indexed terms were lost. Kept `Lexiklar: German Dictionary` in Name (avoided abbreviating `Dictionary` → `Dict`, which risks losing exact-match weight for the top head term).
+- **Android (`en-US`, `de-DE`)**: Kept brand + head terms in Titles; rewrote short descriptions to lead with `Offline` and include `English–German` / `Englisch–Deutsch`, grammar, `Free` / `Kostenlos`, and `no ads` / `werbefrei` (both 78/80).
+- **Descriptions & promo text (both platforms)**: Surfaced `free, no ads` / `kostenlos, ohne Werbung` in the opening paragraph and iOS promotional text, and added a bullet covering umlaut-free and typo-tolerant search.
 
 ## Round 5 (2026-11-03): free autocomplete research
 
