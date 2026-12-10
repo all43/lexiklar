@@ -33,9 +33,9 @@ Name and subtitle carry far more ranking weight than the keyword field. Delibera
 verbs,translator,vocabulary,conjugation,pronunciation,english,articles,finder,cases,learn,phrases
 ```
 
-**de-DE (98/100)** — German terms only; en-US primary already covers English terms globally. `Finder` repeats en-US on purpose: keywords combine only within one locale, so `Artikel` (name) + `Finder` must both be in de-DE to match "artikel finder".
+**de-DE (96/100)** — German terms only; en-US primary already covers English terms globally. `Finder` repeats en-US on purpose: keywords combine only within one locale, so `Artikel` (name) + `Finder` must both be in de-DE to match "artikel finder". `Deutsch` unlocks `Deutsch B1`, `Deutsch lernen`, `Deutsch Grammatik`, `Deutsch Wörterbuch`, and `Englisch Deutsch` within `de-DE`.
 ```
-Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Finder,Adjektive,Englisch,Aussprache,Kasus,B1
+Deutsch,Deklination,Konjugation,Vokabeln,Verben,lernen,Nomen,Finder,Englisch,Aussprache,Kasus,B1
 ```
 
 **en-GB (93/100)** — also indexed across all British-English storefronts (UK, AU, IE, NZ, IN) **and** Germany; all terms absent from en-US. Holds the low-demand grammar terms dropped from en-US.
@@ -52,7 +52,8 @@ words,declension,gender,nouns,adjectives,telc,wiktionary,dative,accusative,genit
 
 - **iOS (`en-US`, `en-GB`)**: Promoted `Offline` from the low-weight keyword field into the subtitle (`Offline Der Die Das & Grammar`, 29/30), moving `verbs` into `en-US/keywords.txt` (97/100) so zero indexed terms were lost. Kept `Lexiklar: German Dictionary` in Name (avoided abbreviating `Dictionary` → `Dict`, which risks losing exact-match weight for the top head term).
 - **Android (`en-US`, `de-DE`)**: Kept brand + head terms in Titles; rewrote short descriptions to lead with `Offline` and include `English–German` / `Englisch–Deutsch`, grammar, `Free` / `Kostenlos`, and `no ads` / `werbefrei` (both 78/80).
-- **Descriptions & promo text (both platforms)**: Surfaced `free, no ads` / `kostenlos, ohne Werbung` in the opening paragraph and iOS promotional text, and added a bullet covering umlaut-free and typo-tolerant search.
+- **iOS (`de-DE`)**: Swapped `Adjektive` → `Deutsch` in `de-DE/keywords.txt` (96/100) so `de-DE` can combine `Deutsch` with `B1`, `lernen`, `Grammatik`, `Wörterbuch`, and `Englisch`.
+- **Descriptions & promo text (both platforms)**: Surfaced `free, no ads` / `kostenlos, ohne Werbung` in the opening paragraph and iOS promotional text, spelled out `A1, A2, B1 and B2` / `A1, A2, B1 und B2` so Google Play indexes `A2` and `B1`, and added a bullet covering umlaut-free and typo-tolerant search.
 
 ## Round 5 (2026-11-03): free autocomplete research
 
