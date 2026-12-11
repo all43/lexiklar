@@ -1,0 +1,57 @@
+# Lexiklar
+
+> Lexiklar is a free, ad-free German–English learner's dictionary and grammar reference that works completely offline. It includes noun declensions, verb conjugations, adjective endings, bilingual examples, false friends, and confusable-word comparisons, available on iOS, Android, and the web (PWA).
+
+Public web entries are available in English (`/word/...`, `/words/...`) and German (`/de/word/...`, `/de/words/...`), while the PWA and native iOS/Android apps store the full dictionary locally for instant offline lookup.
+
+## Apps & Platforms
+
+- [Web App / PWA](https://lexiklar.app/): Installable progressive web app with offline dictionary support, free and ad-free
+- [iOS App (App Store)](https://apps.apple.com/app/id6761269667): Native iPhone and iPad app with full offline access
+- [Android App (Google Play)](https://play.google.com/store/apps/details?id=app.lexiklar): Native Android app with full offline access
+
+## URL Patterns
+
+- Word entry (English UI): `https://lexiklar.app/word/<pos>/<slug>/` (e.g. `/word/nouns/Tisch/`, `/word/verbs/gehen/`)
+- Word entry (German UI): `https://lexiklar.app/de/word/<pos>/<slug>/`
+- Part-of-speech directory: `https://lexiklar.app/words/<pos>/` (`nouns`, `verbs`, `adjectives`, `adverbs`, `phrases`, `prepositions`, `pronouns`, `determiners`, `conjunctions`, `particles`, `numerals`, `interjections`, `abbreviations`, `names`)
+
+## Dictionary Hubs
+
+- [Word Directory (EN)](https://lexiklar.app/words/): Browse German words by part of speech and frequency
+- [Word Directory (DE)](https://lexiklar.app/de/words/): Deutsches Wörterverzeichnis nach Wortart und Häufigkeit
+- [German–English False Friends (EN)](https://lexiklar.app/words/false-friends/): German words that look like English words with different meanings
+- [Falsche Freunde (DE)](https://lexiklar.app/de/words/false-friends/): Deutsch–englische falsche Freunde im Überblick
+- [Confusable German Words (EN)](https://lexiklar.app/words/confusable-pairs/): Commonly confused German word pairs with usage distinctions
+- [Verwechselbare Wörter (DE)](https://lexiklar.app/de/words/confusable-pairs/): Häufig verwechselte deutsche Wortpaare im Vergleich
+
+## Grammar Reference
+
+- [Grammar Index](https://lexiklar.app/grammar/): Overview of all German grammar guides
+- [Cases](https://lexiklar.app/grammar/cases/): Nominative, accusative, dative, genitive, and preposition cases
+- [Noun Gender Rules](https://lexiklar.app/grammar/noun-gender/): Masculine, feminine, and neuter patterns and suffixes
+- [Determiners & Articles](https://lexiklar.app/grammar/determiners/): Definite, indefinite, negative, possessive, and demonstrative declension
+- [Adjective Declension](https://lexiklar.app/grammar/adjective-declension/): Weak, mixed, and strong endings plus comparison
+- [Tenses](https://lexiklar.app/grammar/tenses/): Präsens, Präteritum, Perfekt, Plusquamperfekt, Futur I/II
+- [Konjunktiv I & II](https://lexiklar.app/grammar/konjunktiv/): Subjunctive for indirect speech, wishes, and hypotheticals
+- [Modal Verbs](https://lexiklar.app/grammar/modal-verbs/): können, müssen, dürfen, sollen, wollen, mögen
+- [Reflexive Verbs](https://lexiklar.app/grammar/reflexive/): Accusative vs. dative reflexive pronouns and usage
+- [Separable & Inseparable Prefixes](https://lexiklar.app/grammar/oscillating-verbs/): Dual-prefix (oscillating) verbs and prefix stress
+- [Verbs with Prepositions](https://lexiklar.app/grammar/verb-prepositions/): Fixed verb–preposition pairs and required cases
+- [Connectors & Word Order](https://lexiklar.app/grammar/connectors/): Coordinating, subordinating, and adverbial conjunctions
+- [Purpose Clauses](https://lexiklar.app/grammar/purpose-clauses/): um...zu vs. damit
+- [Pronominal Adverbs](https://lexiklar.app/grammar/proadverb/): da- and wo-compounds
+
+## Sitemaps
+
+- [Sitemap Index](https://lexiklar.app/sitemap.xml): Main index referencing all child sitemaps
+- [Main Sitemap](https://lexiklar.app/sitemap-main.xml): Hubs, grammar guides, and static pages
+- [Nouns Sitemap](https://lexiklar.app/sitemap-nouns.xml): All German noun entries
+- [Verbs Sitemap](https://lexiklar.app/sitemap-verbs.xml): All German verb entries
+- [Adjectives Sitemap](https://lexiklar.app/sitemap-adjectives.xml): All German adjective entries
+- [Other POS Sitemap](https://lexiklar.app/sitemap-other.xml): Adverbs, phrases, prepositions, and other parts of speech
+
+## Optional
+
+- [Support](https://lexiklar.app/support.html): Help and contact information
+- [Privacy Policy](https://lexiklar.app/privacy.html): Privacy policy for Lexiklar web and mobile apps
