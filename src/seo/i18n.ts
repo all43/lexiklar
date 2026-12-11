@@ -13,6 +13,30 @@ export type SeoLocale = "en" | "de";
 
 export const SEO_LANG_COOKIE = "lexiklar_lang";
 
+/** URL path prefix for SSR pages: empty for default English, `/de` for German. */
+export function seoPrefix(locale: SeoLocale): "" | "/de" {
+  return locale === "de" ? "/de" : "";
+}
+
+/** Build an SSR path (with optional query suffix) for the given locale. */
+export function seoUrlPath(neutralPath: string, locale: SeoLocale, querySuffix = ""): string {
+  return `${seoPrefix(locale)}${neutralPath}${querySuffix}`;
+}
+
+/**
+ * Strip a leading `/de` locale segment from `/de/word/...` or `/de/words/...` paths.
+ * Uses a strict `/de/` segment boundary so words or routes like `/determiners` never match.
+ */
+export function stripSeoLocalePrefix(pathname: string): { locale: SeoLocale; neutralPath: string } {
+  if (pathname === "/de" || pathname === "/de/") {
+    return { locale: "de", neutralPath: "/" };
+  }
+  if (pathname.startsWith("/de/word/") || pathname.startsWith("/de/words/")) {
+    return { locale: "de", neutralPath: pathname.slice(3) };
+  }
+  return { locale: "en", neutralPath: pathname };
+}
+
 export function parseLocale(val: string | null | undefined): SeoLocale | null {
   if (!val) return null;
   const norm = val.trim().toLowerCase();

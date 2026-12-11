@@ -955,7 +955,7 @@ const state = reactive({
 /**
  * Resolve the effective locale code ("en" or "de") from the current preference.
  */
-function effectiveLocale(): LocaleKey {
+export function effectiveLocale(): LocaleKey {
   return state.preference === "auto" ? detectSystemLocale() : state.preference;
 }
 

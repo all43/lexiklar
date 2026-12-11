@@ -106,7 +106,8 @@ onMounted(() => {
         pathAndSearch = event.url.replace(/^lexiklar:\/\/\/?/, "/");
       }
       const qIdx = pathAndSearch.indexOf("?");
-      const path = qIdx >= 0 ? pathAndSearch.slice(0, qIdx) : pathAndSearch;
+      const rawPath = qIdx >= 0 ? pathAndSearch.slice(0, qIdx) : pathAndSearch;
+      const path = rawPath.startsWith("/de/word/") ? rawPath.slice(3) : rawPath;
       const search = qIdx >= 0 ? pathAndSearch.slice(qIdx) : "";
 
       if (path === "/favorites/" || path === "/favorites") {

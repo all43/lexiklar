@@ -5,7 +5,7 @@
  * Zero Node.js built-in imports so it runs cleanly in the Cloudflare Workers runtime.
  */
 
-import { getSeoStrings, type SeoLocale, type SeoStrings } from "./i18n.js";
+import { getSeoStrings, seoPrefix, seoUrlPath, type SeoLocale, type SeoStrings } from "./i18n.js";
 import adjEndings from "../../data/rules/adj-endings.json" with { type: "json" };
 import {
   PLURAL_ARTICLES,
@@ -445,16 +445,34 @@ footer.page-footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid 
 // Shared Top Nav & Live Search Script
 // -------------------------------------------------------------
 
-function renderTopNav(t: SeoStrings, locale: SeoLocale, encodedWordPath?: string): string {
+function renderCanonicalAndHreflang(neutralPath: string, locale: SeoLocale, querySuffix = ""): string {
+  const enUrl = `${BASE_URL}${seoUrlPath(neutralPath, "en", querySuffix)}`;
+  const deUrl = `${BASE_URL}${seoUrlPath(neutralPath, "de", querySuffix)}`;
+  const canonicalUrl = locale === "de" ? deUrl : enUrl;
+  return `<link rel="canonical" href="${canonicalUrl}">
+  <link rel="alternate" hreflang="en" href="${enUrl}">
+  <link rel="alternate" hreflang="de" href="${deUrl}">
+  <link rel="alternate" hreflang="x-default" href="${enUrl}">`;
+}
+
+function renderTopNav(
+  t: SeoStrings,
+  locale: SeoLocale,
+  opts: { neutralPath: string; querySuffix?: string; encodedWordPath?: string },
+): string {
+  const { neutralPath, querySuffix = "", encodedWordPath } = opts;
   const appHref = encodedWordPath
     ? `/?launch=${encodeURIComponent(`/word/${encodedWordPath}/`)}`
     : "/";
   const appLabel = encodedWordPath ? t.openApp : t.launchApp;
   const deepLinkAttr = encodedWordPath ? ` data-word-path="${encodedWordPath}"` : "";
+  const nofollowAttr = encodedWordPath ? ` rel="nofollow"` : "";
+  const enHref = seoUrlPath(neutralPath, "en", querySuffix);
+  const deHref = seoUrlPath(neutralPath, "de", querySuffix);
   const langToggle =
     locale === "en"
-      ? `<div class="lang-switch" aria-label="Language"><span class="active">EN</span><a href="?lang=de" rel="nofollow" hreflang="de">DE</a></div>`
-      : `<div class="lang-switch" aria-label="Sprache"><a href="?lang=en" rel="nofollow" hreflang="en">EN</a><span class="active">DE</span></div>`;
+      ? `<div class="lang-switch" aria-label="Language"><span class="active">EN</span><a href="${deHref}" hreflang="de">DE</a></div>`
+      : `<div class="lang-switch" aria-label="Sprache"><a href="${enHref}" hreflang="en">EN</a><span class="active">DE</span></div>`;
   return `<header class="top-nav">
     <a href="/" class="brand-link">
       <img src="/icon.svg" alt="Lexiklar Logo" class="brand-logo" width="32" height="32">
@@ -467,19 +485,21 @@ function renderTopNav(t: SeoStrings, locale: SeoLocale, encodedWordPath?: string
     </div>
     <div class="nav-actions">
       ${langToggle}
-      <a href="${appHref}" class="app-cta-btn" id="navAppBtn"${deepLinkAttr} title="${escapeHtml(t.openAppTitle)}">
+      <a href="${appHref}" class="app-cta-btn" id="navAppBtn"${deepLinkAttr}${nofollowAttr} title="${escapeHtml(t.openAppTitle)}">
         <span>${escapeHtml(appLabel)}</span>
       </a>
     </div>
   </header>`;
 }
 
-function renderLiveSearchScript(t: SeoStrings): string {
+function renderLiveSearchScript(t: SeoStrings, locale: SeoLocale = "en"): string {
+  const prefix = seoPrefix(locale);
   return `<script>
 (function() {
   var input = document.getElementById('searchInput');
   var dropdown = document.getElementById('searchDropdown');
   if (!input || !dropdown) return;
+  var localePrefix = ${JSON.stringify(prefix)};
   var emptyPrefix = ${JSON.stringify(t.searchEmptyPrefix)};
   var emptySuffix = ${JSON.stringify(t.searchEmptySuffix)};
   var timer = null;
@@ -515,7 +535,7 @@ function renderLiveSearchScript(t: SeoStrings): string {
       var r = items[i];
       var a = document.createElement('a');
       a.className = 'search-result';
-      a.href = r.href;
+      a.href = localePrefix + r.href;
       a.setAttribute('role', 'option');
       var main = document.createElement('div');
       main.className = 'search-result-main';
@@ -573,9 +593,9 @@ function renderLiveSearchScript(t: SeoStrings): string {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (activeIdx >= 0 && items[activeIdx]) {
-        window.location.href = items[activeIdx].href;
+        window.location.href = localePrefix + items[activeIdx].href;
       } else if (items.length > 0) {
-        window.location.href = items[0].href;
+        window.location.href = localePrefix + items[0].href;
       } else if (input.value.trim()) {
         window.location.href = '/search/' + encodeURIComponent(input.value.trim()) + '/';
       }
@@ -593,7 +613,7 @@ function renderLiveSearchScript(t: SeoStrings): string {
 // Word Page Renderer
 // -------------------------------------------------------------
 
-function renderExampleDe(ex: Record<string, unknown>): string {
+function renderExampleDe(ex: Record<string, unknown>, prefix = ""): string {
   if (ex.text_linked && typeof ex.text_linked === "string") {
     // Escape the plain text between links too — example text can contain `<`, `>` and `&`.
     const linkRe = /\[\[(.*?)\|(.*?)\]\]/g;
@@ -603,7 +623,7 @@ function renderExampleDe(ex: Record<string, unknown>): string {
     for (const m of src.matchAll(linkRe)) {
       const file = String(m[2]).split("#")[0];
       out += escapeHtml(src.slice(last, m.index));
-      out += `<a href="/word/${encodeWordPath(file)}/" class="example-word-link">${escapeHtml(m[1])}</a>`;
+      out += `<a href="${prefix}/word/${encodeWordPath(file)}/" class="example-word-link">${escapeHtml(m[1])}</a>`;
       last = m.index + m[0].length;
     }
     return out + escapeHtml(src.slice(last));
@@ -611,13 +631,14 @@ function renderExampleDe(ex: Record<string, unknown>): string {
   return escapeHtml(ex.text || "");
 }
 
-function renderConfusableTargetHref(other: string): string {
+function renderConfusableTargetHref(other: string, prefix = ""): string {
   const path = other.includes("/") ? other : `verbs/${other}`;
-  return `/word/${encodeWordPath(path)}/`;
+  return `${prefix}/word/${encodeWordPath(path)}/`;
 }
 
 export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): string {
   const t = getSeoStrings(locale);
+  const prefix = seoPrefix(locale);
   const data = JSON.parse(wordRow.data) as Record<string, unknown>;
   const exMap = JSON.parse(wordRow.examples || "{}") as Record<string, Record<string, unknown>>;
 
@@ -631,7 +652,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
   const ipa = sounds?.[0]?.ipa ? String(sounds[0].ipa) : "";
   const fileKey = wordRow.file;
   const encodedPath = encodeWordPath(fileKey);
-  const canonicalUrl = `${BASE_URL}/word/${encodedPath}/`;
+  const neutralPath = `/word/${encodedPath}/`;
+  const canonicalUrl = `${BASE_URL}${seoUrlPath(neutralPath, locale)}`;
 
   const senses = (data.senses as Record<string, unknown>[] | undefined) || [];
   const firstGlossEn = String(senses[0]?.gloss_en || formatGlossEn(wordRow.gloss_en, 1) || "");
@@ -673,8 +695,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Lexiklar", item: BASE_URL },
-      { "@type": "ListItem", position: 2, name: t.breadcrumbDictionary, item: `${BASE_URL}/words/` },
-      { "@type": "ListItem", position: 3, name: posLabel, item: `${BASE_URL}/words/${posSlug}/` },
+      { "@type": "ListItem", position: 2, name: t.breadcrumbDictionary, item: `${BASE_URL}${prefix}/words/` },
+      { "@type": "ListItem", position: 3, name: posLabel, item: `${BASE_URL}${prefix}/words/${posSlug}/` },
       { "@type": "ListItem", position: 4, name: rawWord, item: canonicalUrl },
     ],
   };
@@ -710,7 +732,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
           .map(
             (ex) => `
             <li class="example-item">
-              <div class="example-de">${renderExampleDe(ex)}</div>
+              <div class="example-de">${renderExampleDe(ex, prefix)}</div>
               ${ex.translation ? `<div class="example-en">${escapeHtml(ex.translation)}</div>` : ""}
             </li>`,
           )
@@ -769,7 +791,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
               .map(
                 (p) => `
               <div class="pair-box">
-                <div class="pair-word"><a href="${renderConfusableTargetHref(p.other)}">${escapeHtml(p.other)}</a></div>
+                <div class="pair-word"><a href="${renderConfusableTargetHref(p.other, prefix)}">${escapeHtml(p.other)}</a></div>
                 <div style="font-size:0.85rem; color:var(--color-text-secondary); margin-top:4px;">${escapeHtml(p.other_note || p.en_word)}</div>
               </div>`,
               )
@@ -943,8 +965,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
         <a href="/grammar/adjective-declension/" class="usp-pill">${escapeHtml(t.grammarAdj)}</a>
         <a href="/grammar/modal-verbs/" class="usp-pill">${escapeHtml(t.grammarModal)}</a>
         <a href="/grammar/verb-prepositions/" class="usp-pill">${escapeHtml(t.grammarVerbPrep)}</a>
-        <a href="/words/false-friends/" class="usp-pill">${escapeHtml(t.grammarFalseFriends)}</a>
-        <a href="/words/confusable-pairs/" class="usp-pill">${escapeHtml(t.grammarConfusable)}</a>
+        <a href="${prefix}/words/false-friends/" class="usp-pill">${escapeHtml(t.grammarFalseFriends)}</a>
+        <a href="${prefix}/words/confusable-pairs/" class="usp-pill">${escapeHtml(t.grammarConfusable)}</a>
       </div>
     </section>`;
 
@@ -955,7 +977,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
-  <link rel="canonical" href="${canonicalUrl}">
+  ${renderCanonicalAndHreflang(neutralPath, locale)}
   <meta name="robots" content="index, follow">
   <meta property="og:site_name" content="Lexiklar">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -975,7 +997,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(t, locale, encodedPath)}
+  ${renderTopNav(t, locale, { neutralPath, encodedWordPath: encodedPath })}
 
   <main class="container">
     <div class="usp-bar">
@@ -987,8 +1009,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
 
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
-      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
-      <a href="/words/${escapeHtml(posSlug)}/">${escapeHtml(posLabel)}</a><span>&gt;</span>
+      <a href="${prefix}/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <a href="${prefix}/words/${escapeHtml(posSlug)}/">${escapeHtml(posLabel)}</a><span>&gt;</span>
       <strong>${escapeHtml(rawWord)}</strong>
     </nav>
 
@@ -1024,7 +1046,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
       <div class="offline-actions">
         <a href="https://apps.apple.com/app/id6761269667" class="btn-offline-action" target="_blank" rel="noopener"><span> iOS App</span></a>
         <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="btn-offline-action" target="_blank" rel="noopener"><span>Android App</span></a>
-        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline"><span>${escapeHtml(t.webOfflineBtn)}</span></a>
+        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline" rel="nofollow"><span>${escapeHtml(t.webOfflineBtn)}</span></a>
       </div>
     </div>
 
@@ -1033,9 +1055,9 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
     <footer class="page-footer">
       <div class="footer-links">
         <a href="/">${escapeHtml(t.footerHome)}</a>
-        <a href="/words/">${escapeHtml(t.footerDirectory)}</a>
-        <a href="/words/false-friends/">${escapeHtml(t.footerFalseFriends)}</a>
-        <a href="/words/confusable-pairs/">${escapeHtml(t.footerConfusable)}</a>
+        <a href="${prefix}/words/">${escapeHtml(t.footerDirectory)}</a>
+        <a href="${prefix}/words/false-friends/">${escapeHtml(t.footerFalseFriends)}</a>
+        <a href="${prefix}/words/confusable-pairs/">${escapeHtml(t.footerConfusable)}</a>
         <a href="/grammar/">${escapeHtml(t.footerGrammar)}</a>
         <a href="/privacy.html">${escapeHtml(t.footerPrivacy)}</a>
         <a href="/support.html">${escapeHtml(t.footerSupport)}</a>
@@ -1044,7 +1066,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
     </footer>
   </main>
 
-  ${renderLiveSearchScript(t)}
+  ${renderLiveSearchScript(t, locale)}
   <script>
     (function() {
       var navBtn = document.getElementById('navAppBtn');
@@ -1090,7 +1112,7 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
           if (h) h.textContent = ${JSON.stringify(t.offlineActiveHeading)};
           if (b) {
             b.textContent = ${JSON.stringify(t.offlineActiveBtn)};
-            b.href = '/?launch=' + encodeURIComponent(window.location.pathname);
+            b.href = '/?launch=' + encodeURIComponent(window.location.pathname.replace(/^\/de(?=\/word\/)/, ''));
           }
         } else if (document.cookie.split(';').some(function(c) { return c.trim() === ${JSON.stringify(`${OFFLINE_MARKER_COOKIE}=1`)}; })) {
           // Downloaded before, gone now: the browser evicted it.
@@ -1115,7 +1137,8 @@ export function renderDirectoryIndex(
   locale: SeoLocale = "en",
 ): string {
   const t = getSeoStrings(locale);
-  const canonicalUrl = `${BASE_URL}/words/`;
+  const prefix = seoPrefix(locale);
+  const neutralPath = "/words/";
 
   return `<!DOCTYPE html>
 <html lang="${t.htmlLang}">
@@ -1124,11 +1147,11 @@ export function renderDirectoryIndex(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(t.dirTitle)}</title>
   <meta name="description" content="${escapeHtml(t.dirMeta)}">
-  <link rel="canonical" href="${canonicalUrl}">
+  ${renderCanonicalAndHreflang(neutralPath, locale)}
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(t, locale)}
+  ${renderTopNav(t, locale, { neutralPath })}
   <main class="container">
     <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.dirHeading)}</h1>
     <p style="color:var(--color-text-secondary); margin-bottom:24px;">${escapeHtml(t.dirIntro)}</p>
@@ -1139,7 +1162,7 @@ export function renderDirectoryIndex(
         .map(
           (p) => `
         <div class="sense-item" style="margin-bottom:0;">
-          <a href="/words/${escapeHtml(dbPosToSlug(p.pos))}/" style="font-weight:700; font-size:1.1rem; display:block;">${escapeHtml(t.posLabel(p.pos))}</a>
+          <a href="${prefix}/words/${escapeHtml(dbPosToSlug(p.pos))}/" style="font-weight:700; font-size:1.1rem; display:block;">${escapeHtml(t.posLabel(p.pos))}</a>
           <span style="font-size:0.85rem; color:var(--color-text-secondary);">${escapeHtml(t.dirEntriesCount(p.count))}</span>
         </div>`,
         )
@@ -1149,11 +1172,11 @@ export function renderDirectoryIndex(
     <h2 class="section-title">${escapeHtml(t.dirSpecialHeading)}</h2>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; margin-bottom:36px;">
       <div class="warning-card" style="margin:0;">
-        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/false-friends/">${escapeHtml(t.dirFalseFriendsTitle)}</a></h3>
+        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="${prefix}/words/false-friends/">${escapeHtml(t.dirFalseFriendsTitle)}</a></h3>
         <p style="font-size:0.88rem; color:var(--color-text-secondary);">${t.dirFalseFriendsDesc}</p>
       </div>
       <div class="warning-card" style="margin:0;">
-        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="/words/confusable-pairs/">${escapeHtml(t.dirConfusableTitle)}</a></h3>
+        <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:6px;"><a href="${prefix}/words/confusable-pairs/">${escapeHtml(t.dirConfusableTitle)}</a></h3>
         <p style="font-size:0.88rem; color:var(--color-text-secondary);">${t.dirConfusableDesc}</p>
       </div>
     </div>
@@ -1164,7 +1187,7 @@ export function renderDirectoryIndex(
         .map(
           (w) => `
         <div style="background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; padding:8px 12px;">
-          <a href="/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
+          <a href="${prefix}/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
             ${w.article ? `<span style="font-weight:700; opacity:0.8;">${escapeHtml(w.article)} </span>` : ""}${escapeHtml(w.lemma)}
           </a>
           ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(formatGlossEn(w.gloss_en))}</div>` : ""}
@@ -1173,7 +1196,7 @@ export function renderDirectoryIndex(
         .join("")}
     </div>
   </main>
-  ${renderLiveSearchScript(t)}
+  ${renderLiveSearchScript(t, locale)}
 </body>
 </html>`;
 }
@@ -1187,17 +1210,18 @@ export function renderPosDirectoryPage(
   locale: SeoLocale = "en",
 ): string {
   const t = getSeoStrings(locale);
+  const prefix = seoPrefix(locale);
   const posSlug = dbPosToSlug(pos);
   const label = t.posLabel(pos);
   const totalFormatted = total.toLocaleString(locale === "de" ? "de-DE" : "en-US");
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const canonicalUrl =
-    page > 1 ? `${BASE_URL}/words/${posSlug}/?page=${page}` : `${BASE_URL}/words/${posSlug}/`;
+  const neutralPath = `/words/${posSlug}/`;
+  const querySuffix = page > 1 ? `?page=${page}` : "";
   const pageTitle = t.posPageTitle(label, totalFormatted, page);
   const metaDesc = t.posPageMeta(label, totalFormatted);
 
-  const prevLink = page > 1 ? `<a href="/words/${escapeHtml(posSlug)}/${page - 1 > 1 ? `?page=${page - 1}` : ""}" class="btn-offline-action">${escapeHtml(t.prevPage)}</a>` : "";
-  const nextLink = page < totalPages ? `<a href="/words/${escapeHtml(posSlug)}/?page=${page + 1}" class="btn-offline-action">${escapeHtml(t.nextPage)}</a>` : "";
+  const prevLink = page > 1 ? `<a href="${prefix}/words/${escapeHtml(posSlug)}/${page - 1 > 1 ? `?page=${page - 1}` : ""}" class="btn-offline-action">${escapeHtml(t.prevPage)}</a>` : "";
+  const nextLink = page < totalPages ? `<a href="${prefix}/words/${escapeHtml(posSlug)}/?page=${page + 1}" class="btn-offline-action">${escapeHtml(t.nextPage)}</a>` : "";
 
   return `<!DOCTYPE html>
 <html lang="${t.htmlLang}">
@@ -1206,15 +1230,15 @@ export function renderPosDirectoryPage(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
-  <link rel="canonical" href="${canonicalUrl}">
+  ${renderCanonicalAndHreflang(neutralPath, locale, querySuffix)}
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(t, locale)}
+  ${renderTopNav(t, locale, { neutralPath, querySuffix })}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
-      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <a href="${prefix}/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
       <strong>${escapeHtml(label)}</strong>
     </nav>
     <h1 style="font-size:2rem; font-weight:800; margin-bottom:8px;">${escapeHtml(label)} (${escapeHtml(totalFormatted)})</h1>
@@ -1224,7 +1248,7 @@ export function renderPosDirectoryPage(
         .map(
           (w) => `
         <div style="background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; padding:8px 12px;">
-          <a href="/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
+          <a href="${prefix}/word/${encodeWordPath(w.file)}/" style="font-weight:600;">
             ${w.article ? `<span style="font-weight:700; opacity:0.8;">${escapeHtml(w.article)} </span>` : ""}${escapeHtml(w.lemma)}
           </a>
           ${w.gloss_en ? `<div style="font-size:0.82rem; color:var(--color-text-secondary);">${escapeHtml(formatGlossEn(w.gloss_en))}</div>` : ""}
@@ -1234,14 +1258,15 @@ export function renderPosDirectoryPage(
     </div>
     ${prevLink || nextLink ? `<nav class="pagination" aria-label="Pagination">${prevLink}<span>${escapeHtml(t.pageOf(page, totalPages))}</span>${nextLink}</nav>` : ""}
   </main>
-  ${renderLiveSearchScript(t)}
+  ${renderLiveSearchScript(t, locale)}
 </body>
 </html>`;
 }
 
 export function renderFalseFriendsHub(words: FalseFriendEntry[], locale: SeoLocale = "en"): string {
   const t = getSeoStrings(locale);
-  const canonicalUrl = `${BASE_URL}/words/false-friends/`;
+  const prefix = seoPrefix(locale);
+  const neutralPath = "/words/false-friends/";
 
   return `<!DOCTYPE html>
 <html lang="${t.htmlLang}">
@@ -1250,15 +1275,15 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[], locale: SeoLoca
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(t.ffHubTitle)}</title>
   <meta name="description" content="${escapeHtml(t.ffHubMeta)}">
-  <link rel="canonical" href="${canonicalUrl}">
+  ${renderCanonicalAndHreflang(neutralPath, locale)}
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(t, locale)}
+  ${renderTopNav(t, locale, { neutralPath })}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
-      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <a href="${prefix}/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
       <strong>${escapeHtml(t.ffHubBreadcrumb)}</strong>
     </nav>
     <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.ffHubHeading)}</h1>
@@ -1269,7 +1294,7 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[], locale: SeoLoca
           (w) => `
         <div class="warning-card" style="margin:0;">
           <div class="warning-card-title">
-            <a href="/word/${encodeWordPath(w.file)}/" style="font-size:1.15rem; color:var(--color-text);">${escapeHtml(w.lemma)}</a>
+            <a href="${prefix}/word/${encodeWordPath(w.file)}/" style="font-size:1.15rem; color:var(--color-text);">${escapeHtml(w.lemma)}</a>
             <span style="font-size:0.9rem; font-weight:normal;">${escapeHtml(t.ffNotEnglish)} <strong>&ldquo;${escapeHtml(w.ff.en_word)}&rdquo;</strong></span>
           </div>
           <ul style="margin:8px 0 0 20px; font-size:0.92rem;">
@@ -1285,14 +1310,15 @@ export function renderFalseFriendsHub(words: FalseFriendEntry[], locale: SeoLoca
         .join("")}
     </div>
   </main>
-  ${renderLiveSearchScript(t)}
+  ${renderLiveSearchScript(t, locale)}
 </body>
 </html>`;
 }
 
 export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: SeoLocale = "en"): string {
   const t = getSeoStrings(locale);
-  const canonicalUrl = `${BASE_URL}/words/confusable-pairs/`;
+  const prefix = seoPrefix(locale);
+  const neutralPath = "/words/confusable-pairs/";
 
   return `<!DOCTYPE html>
 <html lang="${t.htmlLang}">
@@ -1301,15 +1327,15 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: S
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(t.cpHubTitle)}</title>
   <meta name="description" content="${escapeHtml(t.cpHubMeta)}">
-  <link rel="canonical" href="${canonicalUrl}">
+  ${renderCanonicalAndHreflang(neutralPath, locale)}
   <style>${CRITICAL_CSS}</style>
 </head>
 <body>
-  ${renderTopNav(t, locale)}
+  ${renderTopNav(t, locale, { neutralPath })}
   <main class="container">
     <nav class="breadcrumbs">
       <a href="/">${escapeHtml(t.breadcrumbHome)}</a><span>&gt;</span>
-      <a href="/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
+      <a href="${prefix}/words/">${escapeHtml(t.breadcrumbDictionary)}</a><span>&gt;</span>
       <strong>${escapeHtml(t.cpHubBreadcrumb)}</strong>
     </nav>
     <h1 style="font-size:2rem; font-weight:800; margin-bottom:10px;">${escapeHtml(t.cpHubHeading)}</h1>
@@ -1320,7 +1346,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: S
           (w) => `
         <div class="warning-card" style="margin:0;">
           <div class="warning-card-title">
-            <a href="/word/${encodeWordPath(w.file)}/" style="font-size:1.15rem; color:var(--color-text);">${escapeHtml(w.lemma)}</a>
+            <a href="${prefix}/word/${encodeWordPath(w.file)}/" style="font-size:1.15rem; color:var(--color-text);">${escapeHtml(w.lemma)}</a>
             <span style="font-size:0.9rem; font-weight:normal;">(${escapeHtml(w.cp.this_note)})</span>
           </div>
           <div class="pair-grid">
@@ -1328,7 +1354,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: S
               .map(
                 (p) => `
               <div class="pair-box">
-                <div class="pair-word"><a href="${renderConfusableTargetHref(p.other)}">${escapeHtml(p.other)}</a></div>
+                <div class="pair-word"><a href="${renderConfusableTargetHref(p.other, prefix)}">${escapeHtml(p.other)}</a></div>
                 <div style="font-size:0.85rem; color:var(--color-text-secondary); margin-top:4px;">${escapeHtml(p.other_note || p.en_word)}</div>
               </div>`,
               )
@@ -1339,7 +1365,7 @@ export function renderConfusablePairsHub(words: ConfusablePairEntry[], locale: S
         .join("")}
     </div>
   </main>
-  ${renderLiveSearchScript(t)}
+  ${renderLiveSearchScript(t, locale)}
 </body>
 </html>`;
 }
@@ -1391,6 +1417,9 @@ export function getMainSitemapUrls(): SitemapUrl[] {
     { loc: `${BASE_URL}/words/`, priority: "0.9", changefreq: "weekly" },
     { loc: `${BASE_URL}/words/false-friends/`, priority: "0.8", changefreq: "weekly" },
     { loc: `${BASE_URL}/words/confusable-pairs/`, priority: "0.8", changefreq: "weekly" },
+    { loc: `${BASE_URL}/de/words/`, priority: "0.9", changefreq: "weekly" },
+    { loc: `${BASE_URL}/de/words/false-friends/`, priority: "0.8", changefreq: "weekly" },
+    { loc: `${BASE_URL}/de/words/confusable-pairs/`, priority: "0.8", changefreq: "weekly" },
     { loc: `${BASE_URL}/grammar/`, priority: "0.9", changefreq: "weekly" },
     ...GRAMMAR_SLUGS.map((slug) => ({
       loc: `${BASE_URL}/grammar/${slug}/`,

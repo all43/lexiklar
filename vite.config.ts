@@ -28,8 +28,9 @@ export default defineConfig({
           /^\/privacy\.html$/,
           /^\/support\.html$/,
           /^\/\.well-known\//,
-          /^\/word\//,
-          /^\/words\//,
+          /^\/de\/?$/,
+          /^\/(de\/)?word\//,
+          /^\/(de\/)?words\//,
           /^\/api\//,
           /^\/sitemap/,
         ],
@@ -44,7 +45,8 @@ export default defineConfig({
             // WEB_DB_CACHE_NAME / WEB_DB_CACHE_KEY in src/utils/db-paths.ts
             // (asserted by tests/seo-d1.test.ts).
             urlPattern: ({ request, url }) =>
-              request.mode === 'navigate' && url.pathname.startsWith('/word/'),
+              request.mode === 'navigate' &&
+              (url.pathname.startsWith('/word/') || url.pathname.startsWith('/de/word/')),
             handler: async ({ request }) => {
               const appShell = () => caches.match('/index.html', { ignoreSearch: true });
               let hasDb = false;

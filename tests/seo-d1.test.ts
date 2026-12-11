@@ -9,7 +9,15 @@ import {
   renderWordPage,
   type SeoWordRow,
 } from "../src/seo/renderer.js";
-import { detectSeoLocale, parseAcceptLanguage } from "../src/seo/i18n.js";
+import {
+  detectSeoLocale,
+  parseAcceptLanguage,
+  seoPrefix,
+  seoUrlPath,
+  stripSeoLocalePrefix,
+} from "../src/seo/i18n.js";
+import { htmlResponse, redirectLegacyLangParam } from "../src/seo/cloudflare.js";
+import { extractFileKey } from "../src/seo/handlers.js";
 import { WEB_DB_CACHE_KEY, WEB_DB_CACHE_NAME } from "../src/utils/db-paths.js";
 import { readFileSync } from "fs";
 import {
@@ -63,6 +71,11 @@ describe("SEO renderer", () => {
     const html = renderWordPage(row, "en");
     expect(html).toContain('<html lang="en">');
     expect(html).toContain('<link rel="canonical" href="https://lexiklar.app/word/nouns/%C3%84rger/">');
+    expect(html).toContain('<link rel="alternate" hreflang="en" href="https://lexiklar.app/word/nouns/%C3%84rger/">');
+    expect(html).toContain('<link rel="alternate" hreflang="de" href="https://lexiklar.app/de/word/nouns/%C3%84rger/">');
+    expect(html).toContain('<link rel="alternate" hreflang="x-default" href="https://lexiklar.app/word/nouns/%C3%84rger/">');
+    expect(html).toContain('<a href="/de/word/nouns/%C3%84rger/" hreflang="de">DE</a>');
+    expect(html).not.toContain("?lang=");
     expect(html).toContain("der Ärger: Meaning, Gender &amp; Declension (German) | Lexiklar");
     expect(html).toContain("Meanings &amp; Translations");
     expect(html).not.toContain("Bedeutungen &amp; Übersetzungen");
@@ -79,6 +92,14 @@ describe("SEO renderer", () => {
 
     const htmlDe = renderWordPage(row, "de");
     expect(htmlDe).toContain('<html lang="de">');
+    expect(htmlDe).toContain('<link rel="canonical" href="https://lexiklar.app/de/word/nouns/%C3%84rger/">');
+    expect(htmlDe).toContain('<link rel="alternate" hreflang="en" href="https://lexiklar.app/word/nouns/%C3%84rger/">');
+    expect(htmlDe).toContain('<link rel="alternate" hreflang="de" href="https://lexiklar.app/de/word/nouns/%C3%84rger/">');
+    expect(htmlDe).toContain('<a href="/word/nouns/%C3%84rger/" hreflang="en">EN</a>');
+    expect(htmlDe).not.toContain("?lang=");
+    expect(htmlDe).toContain('href="/de/word/verbs/machen/"');
+    expect(htmlDe).toContain('href="/de/words/"');
+    expect(htmlDe).toContain('href="/grammar/cases/"');
     expect(htmlDe).toContain("Bedeutungen &amp; Übersetzungen");
     expect(htmlDe).toContain("Startseite");
     expect(htmlDe).toContain("App öffnen");
@@ -139,7 +160,7 @@ describe("SEO renderer", () => {
     expect(parseAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.8,de;q=0.5")).toBe("en");
   });
 
-  it("renders paginated POS directory pages", () => {
+  it("renders paginated POS directory pages in both locales while preserving ?page=N", () => {
     const html = renderPosDirectoryPage(
       "PROPER NOUN",
       [{ lemma: "Berlin", file: "proper-nouns/Berlin", gloss_en: "capital of Germany" }],
@@ -148,9 +169,77 @@ describe("SEO renderer", () => {
       200,
     );
     expect(html).toContain('<link rel="canonical" href="https://lexiklar.app/words/proper-noun/?page=2">');
+    expect(html).toContain('<link rel="alternate" hreflang="de" href="https://lexiklar.app/de/words/proper-noun/?page=2">');
+    expect(html).toContain('<a href="/de/words/proper-noun/?page=2" hreflang="de">DE</a>');
     expect(html).toContain("Page 2 of 3");
     expect(html).toContain('href="/words/proper-noun/"');
     expect(html).toContain('href="/words/proper-noun/?page=3"');
+
+    const htmlDe = renderPosDirectoryPage(
+      "PROPER NOUN",
+      [{ lemma: "Berlin", file: "proper-nouns/Berlin", gloss_en: "capital of Germany" }],
+      450,
+      2,
+      200,
+      "de",
+    );
+    expect(htmlDe).toContain('<link rel="canonical" href="https://lexiklar.app/de/words/proper-noun/?page=2">');
+    expect(htmlDe).toContain('<a href="/words/proper-noun/?page=2" hreflang="en">EN</a>');
+    expect(htmlDe).toContain('href="/de/words/proper-noun/"');
+    expect(htmlDe).toContain('href="/de/words/proper-noun/?page=3"');
+    expect(htmlDe).toContain('href="/de/word/proper-nouns/Berlin/"');
+  });
+
+  it("isolates /de/ locale prefix so 'de' never collides with POS or word names", () => {
+    expect(seoPrefix("en")).toBe("");
+    expect(seoPrefix("de")).toBe("/de");
+    expect(seoUrlPath("/word/abbreviations/DE/", "de")).toBe("/de/word/abbreviations/DE/");
+
+    expect(stripSeoLocalePrefix("/de/word/abbreviations/DE/")).toEqual({
+      locale: "de",
+      neutralPath: "/word/abbreviations/DE/",
+    });
+    expect(stripSeoLocalePrefix("/word/abbreviations/de/")).toEqual({
+      locale: "en",
+      neutralPath: "/word/abbreviations/de/",
+    });
+    expect(stripSeoLocalePrefix("/word/determiners/der/")).toEqual({
+      locale: "en",
+      neutralPath: "/word/determiners/der/",
+    });
+    expect(stripSeoLocalePrefix("/determiners/")).toEqual({
+      locale: "en",
+      neutralPath: "/determiners/",
+    });
+
+    // Both `functions/word/[[path]].ts` and `functions/de/word/[[path]].ts` pass only
+    // segments after `.../word/` in `params.path`, so words named `de` or `DE` work identically:
+    expect(extractFileKey({ path: ["abbreviations", "DE"] })).toBe("abbreviations/DE");
+    expect(extractFileKey({ path: ["particles", "de"] })).toBe("particles/de");
+  });
+
+  it("permanently redirects legacy ?lang= URLs to canonical path-prefixed URLs and omits Vary on HTML", () => {
+    expect(redirectLegacyLangParam(new Request("https://lexiklar.app/word/nouns/Tisch/"))).toBeNull();
+
+    const toDe = redirectLegacyLangParam(new Request("https://lexiklar.app/word/nouns/Tisch/?lang=de"));
+    expect(toDe?.status).toBe(301);
+    expect(toDe?.headers.get("Location")).toBe("https://lexiklar.app/de/word/nouns/Tisch/");
+
+    const toEn = redirectLegacyLangParam(new Request("https://lexiklar.app/de/word/nouns/Tisch/?lang=en"));
+    expect(toEn?.status).toBe(301);
+    expect(toEn?.headers.get("Location")).toBe("https://lexiklar.app/word/nouns/Tisch/");
+
+    const cleanEn = redirectLegacyLangParam(new Request("https://lexiklar.app/word/nouns/Tisch/?lang=en"));
+    expect(cleanEn?.status).toBe(301);
+    expect(cleanEn?.headers.get("Location")).toBe("https://lexiklar.app/word/nouns/Tisch/");
+
+    const paginatedDe = redirectLegacyLangParam(new Request("https://lexiklar.app/words/noun/?page=2&lang=de"));
+    expect(paginatedDe?.status).toBe(301);
+    expect(paginatedDe?.headers.get("Location")).toBe("https://lexiklar.app/de/words/noun/?page=2");
+
+    const res = htmlResponse("<html></html>");
+    expect(res.headers.get("Vary")).toBeNull();
+    expect(res.headers.get("Cache-Control")).toContain("s-maxage=86400");
   });
 
   it("matches NounDeclension.vue for plural-only, singular-only, and alternative case forms", () => {
@@ -289,12 +378,13 @@ describe("SEO renderer", () => {
 });
 
 describe("service worker /word/ route", () => {
-  it("checks the same offline DB cache name and key as db.ts", () => {
+  it("checks the same offline DB cache name and key as db.ts and covers /de/word/", () => {
     // The SW handler in vite.config.ts is serialized by Workbox, so it inlines these literals.
     const config = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf-8");
     expect(config).toContain(`caches.has('${WEB_DB_CACHE_NAME}')`);
     expect(config).toContain(`caches.open('${WEB_DB_CACHE_NAME}')`);
     expect(config).toContain(`dbCache.match('${WEB_DB_CACHE_KEY}')`);
+    expect(config).toContain("url.pathname.startsWith('/de/word/')");
   });
 });
 

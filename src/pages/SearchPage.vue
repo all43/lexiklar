@@ -78,7 +78,7 @@
             :title="itemTitle(item)"
             :subtitle="itemGlosses(item)"
             :footer="itemFooter(item)"
-            :link="isOnlineSearchMode ? (item.href || `/word/${item.file}/`) : `/word/${item.file}/`"
+            :link="isOnlineSearchMode ? `${ssrPrefix}${item.href || `/word/${item.file}/`}` : `/word/${item.file}/`"
             :external="isOnlineSearchMode"
             :style="`top: ${vlData.topPosition}px`"
             :virtual-list-index="item.index"
@@ -160,14 +160,14 @@
         <h2 class="online-hero-title">{{ t('web.heroTitle') }}</h2>
         <p class="text-secondary online-hero-subtitle">{{ t('web.heroSubtitle') }}</p>
         <div class="online-quick-links">
-          <a href="/word/nouns/Tisch/" class="link external online-pill">der Tisch</a>
-          <a href="/word/verbs/anfangen/" class="link external online-pill">anfangen</a>
-          <a href="/word/adjectives/abgeschlossen/" class="link external online-pill">abgeschlossen</a>
-          <a href="/words/false-friends/" class="link external online-pill">{{ t('web.falseFriends') }}</a>
+          <a :href="`${ssrPrefix}/word/nouns/Tisch/`" class="link external online-pill">der Tisch</a>
+          <a :href="`${ssrPrefix}/word/verbs/anfangen/`" class="link external online-pill">anfangen</a>
+          <a :href="`${ssrPrefix}/word/adjectives/abgeschlossen/`" class="link external online-pill">abgeschlossen</a>
+          <a :href="`${ssrPrefix}/words/false-friends/`" class="link external online-pill">{{ t('web.falseFriends') }}</a>
           <f7-link href="/grammar/" class="online-pill">{{ t('web.grammarGuides') }}</f7-link>
         </div>
         <p class="online-home-browse">
-          <a href="/words/" class="link external">{{ t('search.browseDirectory') }}</a>
+          <a :href="`${ssrPrefix}/words/`" class="link external">{{ t('search.browseDirectory') }}</a>
         </p>
       </f7-block>
       <f7-block v-if="!dbEvicted" strong inset class="text-align-center offline-banner">
@@ -244,7 +244,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Capacitor } from "@capacitor/core";
 import { f7, theme as f7theme } from "framework7-vue";
-import { t } from "../js/i18n.js";
+import { effectiveLocale, t } from "../js/i18n.js";
 import { submitReport } from "../utils/report.js";
 import { isIOS26Plus } from "../utils/device.js";
 import { getCached, setItem, SHOW_ARTICLES_KEY, SEARCH_BAR_POSITION_KEY, type SearchBarPosition } from "../utils/storage.js";
@@ -303,6 +303,7 @@ function loadPhraseTerms(): PhraseTerm[] {
 }
 
 // --- Reactive state ---
+const ssrPrefix = computed(() => (effectiveLocale() === "de" ? "/de" : ""));
 const results = ref<SearchResultWithForm[]>([]);
 const suggestions = ref<SearchResult[]>([]);
 const phraseMatches = ref<SearchResult[]>([]);

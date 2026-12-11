@@ -1,4 +1,38 @@
+# Block bulk AI model-training crawlers (AI search/citation bots like
+# Claude-SearchBot, Claude-User, OAI-SearchBot, ChatGPT-User, and PerplexityBot
+# remain allowed below).
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: GPTBot
+User-agent: Google-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: meta-externalagent
+User-agent: Meta-ExternalAgent
+User-agent: FacebookBot
+User-agent: Amazonbot
+User-agent: Applebot-Extended
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: Omgilibot
+Disallow: /
+
+# Block commercial SEO backlink/competitor scrapers
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: MJ12bot
+User-agent: DotBot
+User-agent: PetalBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+User-agent: Barkrowler
+Disallow: /
+
+# Search engines & AI search-citation bots
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /*?launch=
+Disallow: /*?lang=
 
 Sitemap: https://lexiklar.app/sitemap.xml

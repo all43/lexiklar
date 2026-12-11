@@ -62,9 +62,12 @@ import App from "./App.vue";
 
   // Deep-link support: seed browser history with "/" so the back button
   // returns to home instead of leaving the app.
-  // Also handles `/?launch=/word/...` handoff from SSR word pages.
+  // Also handles `/?launch=/word/...` handoff from SSR word pages and strips
+  // the `/de` SSR locale prefix (`/de/word/...` -> `/word/...`) before F7 routes.
+  const stripDeWordPrefix = (p: string) => (p.startsWith("/de/word/") ? p.slice(3) : p);
   const searchParams = new URLSearchParams(window.location.search);
-  const launchParam = searchParams.get("launch");
+  const rawLaunch = searchParams.get("launch");
+  const launchParam = rawLaunch !== null ? stripDeWordPrefix(rawLaunch) : null;
   const isValidLaunch =
     launchParam !== null &&
     !launchParam.startsWith("//") &&
@@ -75,7 +78,7 @@ import App from "./App.vue";
   const useLaunch =
     isValidLaunch && (dbReady.value || launchParam.startsWith("/grammar/"));
 
-  const path = useLaunch ? launchParam.split("?")[0] : window.location.pathname;
+  const path = useLaunch ? launchParam.split("?")[0] : stripDeWordPrefix(window.location.pathname);
   const fullUrl = useLaunch ? launchParam : path + window.location.search;
   if (path.startsWith("/word/") || path.startsWith("/search/") || path.startsWith("/grammar/")) {
     window.history.replaceState(null, "", "/");
