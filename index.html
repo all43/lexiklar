@@ -1,17 +1,62 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1a73e8">
+  <title>Lexiklar — Free Offline German Dictionary with Deep Grammar</title>
+  <meta name="description" content="25,000+ German words with 4-case declension tables, verb conjugations, der/die/das gender rules, false friends, and example sentences. 100% free, ad-free, and works offline on Web, iOS, and Android.">
+  <meta name="robots" content="index, follow">
+  <meta property="og:site_name" content="Lexiklar">
+  <meta property="og:title" content="Lexiklar — Free Offline German Dictionary with Deep Grammar">
+  <meta property="og:description" content="25,000+ German words with 4-case declension tables, verb conjugations, der/die/das gender rules, and example sentences. 100% free and ad-free.">
+  <meta property="og:url" content="https://lexiklar.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://lexiklar.app/pwa-512x512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Lexiklar — Free Offline German Dictionary with Deep Grammar">
+  <meta name="twitter:description" content="25,000+ German words with 4-case declension tables, verb conjugations, gender rules, and example sentences. 100% free and ad-free.">
+  <meta name="twitter:image" content="https://lexiklar.app/pwa-512x512.png">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <title>Lexiklar</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "Lexiklar",
+    "url": "https://lexiklar.app/",
+    "description": "Free offline German-English dictionary with 25,000+ words, 4-case declensions, verb conjugations, gender rules, and grammar guides.",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://lexiklar.app/search/{search_term_string}/",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <main style="max-width:720px;margin:48px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5;">
+      <h1>Lexiklar — German Dictionary with Deep Grammar</h1>
+      <p>25,000+ German words with 4-case declensions, verb conjugations, der/die/das gender rules, false friends, and example sentences. 100% free, ad-free, and works offline on Web, iOS, and Android.</p>
+      <nav aria-label="Dictionary and Grammar">
+        <ul>
+          <li><a href="/words/">Browse German Dictionary Directory (EN)</a></li>
+          <li><a href="/de/words/">Deutsches Wörterbuch-Verzeichnis (DE)</a></li>
+          <li><a href="/words/false-friends/">German–English False Friends</a></li>
+          <li><a href="/words/confusable-pairs/">Commonly Confused German Words</a></li>
+          <li><a href="/grammar/">German Grammar Guides</a></li>
+          <li><a href="/grammar/cases/">German Cases &amp; Prepositions</a></li>
+          <li><a href="/grammar/noun-gender/">Der, Die, Das Gender Rules</a></li>
+          <li><a href="/grammar/adjective-declension/">Adjective Declension</a></li>
+          <li><a href="/grammar/verb-prepositions/">Verbs with Fixed Prepositions</a></li>
+        </ul>
+      </nav>
+    </main>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -27,6 +27,7 @@ Framework7.use(Framework7Vue);
 
 // Persistent storage (Capacitor Preferences with sync cache)
 import { initStorage, getCached, setItem, AUTO_CHECK_UPDATES_KEY, LAST_UPDATE_CHECK_KEY } from "./utils/storage.js";
+import { initLocale } from "./js/i18n.js";
 import { initDevice } from "./utils/device.js";
 
 // Database
@@ -45,6 +46,7 @@ import App from "./App.vue";
 // index.js (TLA paused) ← web-*.js (Capacitor) ← index.js (still paused).
 (async () => {
   await initStorage();
+  initLocale();
   await initDevice();
   try {
     await initDb();

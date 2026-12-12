@@ -940,17 +940,39 @@ const locales: Record<LocaleKey, TranslationMap> = {
 
 /**
  * Detect effective locale from browser language.
- * Returns "de" if the system language starts with "de", otherwise "en".
+ * Prefers `navigator.languages[0]` (the user's ordered Accept-Language list)
+ * over `navigator.language` (which can reflect OS/UI locale in Chromium).
+ * Returns "de" if the primary language starts with "de", otherwise "en".
  */
 function detectSystemLocale(): LocaleKey {
-  const lang = navigator.language || navigator.languages?.[0] || "en";
-  return lang.startsWith("de") ? "de" : "en";
+  const lang = navigator.languages?.[0] || navigator.language || "en";
+  return lang.toLowerCase().startsWith("de") ? "de" : "en";
+}
+
+function isValidPreference(val: string | null): val is LanguagePreference {
+  return val === "auto" || val === "en" || val === "de";
 }
 
 const state = reactive({
-  /** Stored preference: "auto" | "en" | "de" */
-  preference: (getCached(LANGUAGE_KEY) || "auto") as LanguagePreference,
+  /** Stored preference: "auto" | "en" | "de" (defaults to "en" to match SSR) */
+  preference: (isValidPreference(getCached(LANGUAGE_KEY)) ? getCached(LANGUAGE_KEY) : "en") as LanguagePreference,
 });
+
+function syncHtmlLang(): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = effectiveLocale();
+  }
+}
+
+/**
+ * Hydrate the saved language preference after `initStorage()` populates the cache,
+ * and sync `<html lang="...">` with the resolved locale.
+ */
+export function initLocale(): void {
+  const stored = getCached(LANGUAGE_KEY);
+  state.preference = isValidPreference(stored) ? stored : "en";
+  syncHtmlLang();
+}
 
 /**
  * Resolve the effective locale code ("en" or "de") from the current preference.
@@ -987,6 +1009,7 @@ export function tIn(loc: LocaleKey, key: string): string {
 export function setLocale(lang: LanguagePreference): void {
   state.preference = lang;
   setItem(LANGUAGE_KEY, lang);
+  syncHtmlLang();
 }
 
 /**
