@@ -16,6 +16,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.zip.GZIPInputStream;
 
@@ -33,20 +35,55 @@ public class LexiklarSqlitePlugin extends Plugin {
 
         File dbFile = new File(dbDir, name);
 
+        // Leftovers from a copy/download interrupted by the app being killed
+        for (String suffix : new String[] { ".tmp", ".download", ".download.tmp" }) {
+            File stale = new File(dbFile.getPath() + suffix);
+            if (stale.exists()) stale.delete();
+        }
+
         if (!dbFile.exists()) {
-            // Copy from bundled assets (public/data/)
+            // Copy from bundled assets (public/data/). Write to a temp file and
+            // rename, so a copy interrupted by the app being killed never leaves
+            // a truncated DB that later launches would open.
             String assetPath = "public/data/" + name;
-            try (InputStream in = getContext().getAssets().open(assetPath);
-                 FileOutputStream out = new FileOutputStream(dbFile)) {
-                byte[] buf = new byte[8192];
-                int len;
-                while ((len = in.read(buf)) > 0) {
-                    out.write(buf, 0, len);
-                }
+            try (InputStream in = getContext().getAssets().open(assetPath)) {
+                writeAtomically(in, dbFile);
             }
         }
 
         return dbFile.getAbsolutePath();
+    }
+
+    /**
+     * Stream `in` into `dest` via `dest.tmp` + rename. The previous `dest`
+     * stays intact until the new file is complete and synced.
+     */
+    static void writeAtomically(InputStream in, File dest) throws IOException {
+        File tmp = new File(dest.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[65536];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            out.getFD().sync();
+        } catch (IOException e) {
+            tmp.delete();
+            throw e;
+        }
+        deleteDbFiles(dest);
+        if (!tmp.renameTo(dest)) {
+            tmp.delete();
+            throw new IOException("Failed to move new database into place");
+        }
+    }
+
+    /** Delete a DB file and its rollback-journal / WAL side files. */
+    static void deleteDbFiles(File dbFile) {
+        for (String suffix : new String[] { "", "-journal", "-wal", "-shm" }) {
+            File f = new File(dbFile.getPath() + suffix);
+            if (f.exists()) f.delete();
+        }
     }
 
     private static String databaseDirectory(Context context) {
@@ -76,13 +113,13 @@ public class LexiklarSqlitePlugin extends Plugin {
         }
 
         JSArray jsParams = call.getArray("params");
-        String[] params = null;
+        Object[] params = null;
         if (jsParams != null) {
             try {
-                params = new String[jsParams.length()];
+                params = new Object[jsParams.length()];
                 for (int i = 0; i < jsParams.length(); i++) {
                     Object val = jsParams.get(i);
-                    params[i] = val == JSONObject.NULL ? null : String.valueOf(val);
+                    params[i] = val == JSONObject.NULL ? null : val;
                 }
             } catch (Exception e) {
                 call.reject("Invalid params: " + e.getMessage());
@@ -131,9 +168,7 @@ public class LexiklarSqlitePlugin extends Plugin {
         String dbDir = databaseDirectory(getContext());
         File dbFile = new File(dbDir, name);
 
-        if (dbFile.exists()) {
-            dbFile.delete();
-        }
+        deleteDbFiles(dbFile);
         call.resolve();
     }
 
@@ -156,27 +191,37 @@ public class LexiklarSqlitePlugin extends Plugin {
         String dbDir = databaseDirectory(getContext());
         File dbFile = new File(dbDir, name);
 
-        db.close();
-
         new Thread(() -> {
+            HttpURLConnection conn = null;
             try {
                 new File(dbDir).mkdirs();
-                if (dbFile.exists()) dbFile.delete();
 
-                URL url = new URL(urlString);
-                try (InputStream raw = new BufferedInputStream(url.openStream());
-                     GZIPInputStream gzip = new GZIPInputStream(raw);
-                     FileOutputStream out = new FileOutputStream(dbFile)) {
-                    byte[] buf = new byte[65536];
-                    int len;
-                    while ((len = gzip.read(buf)) > 0) {
-                        out.write(buf, 0, len);
-                    }
+                // Download + decompress into a temp file first. The current DB
+                // stays in place (and open) until the new one is complete, so a
+                // failed or interrupted download leaves the app working.
+                File tmp = new File(dbFile.getPath() + ".download");
+                conn = (HttpURLConnection) new URL(urlString).openConnection();
+                int status = conn.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    throw new IOException("HTTP " + status);
+                }
+                try (InputStream raw = new BufferedInputStream(conn.getInputStream());
+                     GZIPInputStream gzip = new GZIPInputStream(raw)) {
+                    writeAtomically(gzip, tmp);
+                }
+
+                db.close();
+                deleteDbFiles(dbFile);
+                if (!tmp.renameTo(dbFile)) {
+                    tmp.delete();
+                    throw new IOException("Failed to move new database into place");
                 }
 
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Import failed: " + e.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }).start();
     }

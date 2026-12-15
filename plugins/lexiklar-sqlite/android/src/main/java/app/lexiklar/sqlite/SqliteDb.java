@@ -1,7 +1,9 @@
 package app.lexiklar.sqlite;
 
 import android.database.Cursor;
+import android.database.sqlite.SQLiteCursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteQuery;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,14 +21,27 @@ public class SqliteDb {
         int flags = readOnly
                 ? SQLiteDatabase.OPEN_READONLY
                 : SQLiteDatabase.OPEN_READWRITE;
+        // Re-opening (e.g. after a WebView reload) must not leak the old handle
+        close();
         db = SQLiteDatabase.openDatabase(path, null, flags);
     }
 
-    public synchronized JSONArray query(String sql, String[] params) throws Exception {
+    /**
+     * Run a SELECT. Params are bound by type (null, integer, real, text) like
+     * the iOS and web backends — rawQuery's String[] binds everything as text
+     * and rejects null.
+     */
+    public synchronized JSONArray query(String sql, Object[] params) throws Exception {
         if (db == null) throw new IllegalStateException("Database is not open");
 
         JSONArray rows = new JSONArray();
-        try (Cursor cursor = db.rawQuery(sql, params)) {
+        SQLiteDatabase.CursorFactory factory = (database, driver, editTable, q) -> {
+            if (params != null) {
+                for (int i = 0; i < params.length; i++) bind(q, i + 1, params[i]);
+            }
+            return new SQLiteCursor(driver, editTable, q);
+        };
+        try (Cursor cursor = db.rawQueryWithFactory(factory, sql, null, null)) {
             String[] columns = cursor.getColumnNames();
             while (cursor.moveToNext()) {
                 JSONObject row = new JSONObject();
@@ -54,6 +69,20 @@ public class SqliteDb {
             }
         }
         return rows;
+    }
+
+    private static void bind(SQLiteQuery q, int index, Object value) {
+        if (value == null) {
+            q.bindNull(index);
+        } else if (value instanceof Integer || value instanceof Long) {
+            q.bindLong(index, ((Number) value).longValue());
+        } else if (value instanceof Number) {
+            q.bindDouble(index, ((Number) value).doubleValue());
+        } else if (value instanceof Boolean) {
+            q.bindLong(index, ((Boolean) value) ? 1 : 0);
+        } else {
+            q.bindString(index, String.valueOf(value));
+        }
     }
 
     public synchronized int execute(String sql, boolean transaction) throws Exception {

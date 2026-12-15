@@ -5,11 +5,11 @@
   "description": "Minimal native SQLite plugin for Lexiklar",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist/", "ios/Plugin/", "android/src/", "android/build.gradle", "android/src/main/AndroidManifest.xml", "Package.swift"],
+  "files": ["dist/", "ios/Plugin/", "ios/SqliteDb/", "android/src/", "android/build.gradle", "android/src/main/AndroidManifest.xml", "Package.swift"],
   "scripts": {
     "prepare": "tsc",
     "build": "tsc",
-    "test:ios": "swift test",
+    "test:ios": "xcodebuild test -scheme LexiklarSqlite -destination \"platform=iOS Simulator,name=iPhone 14 Plus\" -parallel-testing-enabled NO -quiet",
     "test:android": "cd android && ./gradlew connectedAndroidTest"
   },
   "capacitor": {
@@ -17,7 +17,7 @@
     "android": { "src": "android" }
   },
   "dependencies": {
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/core": "^9.0.0"
   },
   "devDependencies": {
     "typescript": "~5.8.0"

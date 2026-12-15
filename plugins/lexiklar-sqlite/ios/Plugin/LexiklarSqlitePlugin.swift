@@ -1,5 +1,6 @@
 import Foundation
 import Capacitor
+import SqliteDb
 
 @objc(LexiklarSqlitePlugin)
 public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -72,10 +73,11 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
 
         try FileManager.default.createDirectory(
             atPath: dbDir, withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: dbPath) {
-            try FileManager.default.removeItem(atPath: dbPath)
-        }
-        try FileManager.default.copyItem(atPath: src, toPath: dbPath)
+        let stagingPath = dbPath + ".tmp"
+        try? FileManager.default.removeItem(atPath: stagingPath)
+        try FileManager.default.copyItem(atPath: src, toPath: stagingPath)
+        Self.removeDbFiles(at: dbPath)
+        try FileManager.default.moveItem(atPath: stagingPath, toPath: dbPath)
 
         db.close()
         try db.open(path: dbPath, readOnly: false)
@@ -94,6 +96,12 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func open(_ call: CAPPluginCall) {
         let name = call.getString("path") ?? "lexiklar.db"
         var readOnly = call.getBool("readOnly") ?? false
+
+        // Leftovers from a copy/download interrupted by the app being killed
+        let base = (Self.databaseDirectory() as NSString).appendingPathComponent(name)
+        for suffix in [".tmp", ".download"] {
+            try? FileManager.default.removeItem(atPath: base + suffix)
+        }
 
         do {
             let path = try resolvePath(name)
@@ -164,9 +172,18 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
             if FileManager.default.fileExists(atPath: dbPath) {
                 try FileManager.default.removeItem(atPath: dbPath)
             }
+            Self.removeDbFiles(at: dbPath)
             call.resolve()
         } catch {
             call.reject("Failed to delete database: \(error.localizedDescription)")
+        }
+    }
+
+    /// Remove a DB file and its rollback-journal / WAL side files. A stale
+    /// journal left next to a replaced DB would be "recovered" into it.
+    static func removeDbFiles(at dbPath: String) {
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: dbPath + suffix)
         }
     }
 
@@ -185,13 +202,15 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         let dbDir = Self.databaseDirectory()
         let dbPath = (dbDir as NSString).appendingPathComponent(name)
 
-        db.close()
-
         let task = URLSession.shared.downloadTask(with: url) { [weak self] tempUrl, response, error in
-            guard self != nil else { return }
+            guard let self = self else { return }
 
             if let error = error {
                 call.reject("Download failed: \(error.localizedDescription)")
+                return
+            }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                call.reject("Download failed: HTTP \(http.statusCode)")
                 return
             }
             guard let tempUrl = tempUrl else {
@@ -199,18 +218,23 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
+            // Decompress into a temp file next to the DB, then swap it in. The
+            // current DB stays in place (and open) until the new one is complete,
+            // so a failed or truncated download leaves the app working.
+            let stagingPath = dbPath + ".download"
             do {
                 try FileManager.default.createDirectory(
                     atPath: dbDir, withIntermediateDirectories: true)
+                try? FileManager.default.removeItem(atPath: stagingPath)
+                try SqliteDb.decompressGzipFile(from: tempUrl.path, to: stagingPath)
 
-                if FileManager.default.fileExists(atPath: dbPath) {
-                    try FileManager.default.removeItem(atPath: dbPath)
-                }
-
-                try SqliteDb.decompressGzipFile(from: tempUrl.path, to: dbPath)
-                self?.currentPath = dbPath
+                self.db.close()
+                Self.removeDbFiles(at: dbPath)
+                try FileManager.default.moveItem(atPath: stagingPath, toPath: dbPath)
+                self.currentPath = dbPath
                 call.resolve()
             } catch {
+                try? FileManager.default.removeItem(atPath: stagingPath)
                 call.reject("Import failed: \(error.localizedDescription)")
             }
         }

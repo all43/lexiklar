@@ -172,6 +172,7 @@ function isValidSqlite(bytes: ArrayBuffer): boolean {
 import { MANIFEST_URL } from "./app-constants.js";
 
 interface ManifestAsset { url: string; size: number; }
+interface ManifestBundle { current_version: string; url: string; size: number; }
 export interface Manifest {
   db: {
     current_version: string;
@@ -181,7 +182,10 @@ export interface Manifest {
     full_db_gz?: ManifestAsset;
     full_db?: ManifestAsset;
   };
-  bundle?: { current_version: string; url: string; size: number; };
+  /** Legacy single bundle slot — only read by Capacitor 8 store builds; frozen at the last Capacitor 8 bundle. */
+  bundle?: ManifestBundle;
+  /** OTA app bundles keyed by Capacitor major version ("9", …). */
+  bundles?: Record<string, ManifestBundle>;
 }
 
 // In-memory manifest cache — avoids redundant fetches within a session (5-min TTL).
@@ -919,7 +923,14 @@ export async function applyUpdate(
         await new Promise((r) => setTimeout(r, UI_YIELD_DELAY_MS));
       }
 
-      await _nativeMod!.nativeImportDatabaseFromUrl(url);
+      try {
+        await _nativeMod!.nativeImportDatabaseFromUrl(url);
+      } catch (err) {
+        // The plugin keeps the old DB until the new one is complete, but make
+        // sure a connection is open again so the app keeps working.
+        await _nativeMod!.initNativeDb().catch(() => {});
+        throw err;
+      }
 
       // Reopen with new DB (skip bundled check — we just wrote the OTA DB)
       await _nativeMod!.initNativeDb(true);

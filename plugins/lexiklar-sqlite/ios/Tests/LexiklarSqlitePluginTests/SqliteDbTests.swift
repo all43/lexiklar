@@ -1,4 +1,5 @@
 import XCTest
+import zlib
 @testable import SqliteDb
 
 final class SqliteDbTests: XCTestCase {
@@ -11,7 +12,7 @@ final class SqliteDbTests: XCTestCase {
 
         // Copy bundled test.db to a temp location (so tests don't modify the original)
         let bundle = Bundle.module
-        guard let src = bundle.path(forResource: "test", ofType: "db", inDirectory: "Resources") else {
+        guard let src = bundle.path(forResource: "test", ofType: "db", inDirectory: "Fixtures") else {
             XCTFail("test.db not found in test bundle")
             return
         }
@@ -151,5 +152,80 @@ final class SqliteDbTests: XCTestCase {
         try db.open(path: testDbPath, readOnly: true)
         let rows2 = try db.query(sql: "SELECT COUNT(*) as cnt FROM words")
         XCTAssertEqual(rows2[0]["cnt"] as? Int, 2)
+    }
+
+    func testReopenWithoutCloseKeepsWorking() throws {
+        try db.open(path: testDbPath, readOnly: true)
+        try db.open(path: testDbPath, readOnly: false)
+        _ = try db.execute(sql: "CREATE TABLE t (x TEXT)")
+        XCTAssertEqual(try db.query(sql: "SELECT count(*) AS n FROM t")[0]["n"] as? Int, 0)
+    }
+
+    // MARK: - Parameter binding
+
+    func testBindNSNullAsSqlNull() throws {
+        // JS null arrives from the Capacitor bridge as NSNull
+        try db.open(path: testDbPath, readOnly: true)
+        let rows = try db.query(sql: "SELECT ? IS NULL AS was_null", params: [NSNull()])
+        XCTAssertEqual(rows[0]["was_null"] as? Int, 1)
+    }
+
+    // MARK: - Gzip
+
+    func testDecompressGzipRoundTrip() throws {
+        let original = try Data(contentsOf: URL(fileURLWithPath: testDbPath))
+        let gz = try gzipViaZlib(original)
+        let out = NSTemporaryDirectory() + "out_\(UUID().uuidString).db"
+        defer { try? FileManager.default.removeItem(atPath: out); try? FileManager.default.removeItem(atPath: gz) }
+        try SqliteDb.decompressGzipFile(from: gz, to: out)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: out)), original)
+    }
+
+    func testDecompressTruncatedGzipFails() throws {
+        let original = try Data(contentsOf: URL(fileURLWithPath: testDbPath))
+        let gz = try gzipViaZlib(original)
+        let full = try Data(contentsOf: URL(fileURLWithPath: gz))
+        try full.prefix(full.count / 2).write(to: URL(fileURLWithPath: gz))
+        let out = NSTemporaryDirectory() + "out_\(UUID().uuidString).db"
+        defer { try? FileManager.default.removeItem(atPath: out); try? FileManager.default.removeItem(atPath: gz) }
+        XCTAssertThrowsError(try SqliteDb.decompressGzipFile(from: gz, to: out))
+    }
+
+    func testDecompressNonGzipFails() throws {
+        let path = NSTemporaryDirectory() + "html_\(UUID().uuidString)"
+        try Data("<html>404 Not Found</html>".utf8).write(to: URL(fileURLWithPath: path))
+        let out = path + ".db"
+        defer { try? FileManager.default.removeItem(atPath: out); try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertThrowsError(try SqliteDb.decompressGzipFile(from: path, to: out))
+    }
+
+    /// gzip-compress with zlib (Process is unavailable on iOS).
+    private func gzipViaZlib(_ data: Data) throws -> String {
+        var stream = z_stream()
+        // 15 + 16 = gzip wrapper
+        XCTAssertEqual(deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 + 16, 8,
+                                     Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)
+        defer { deflateEnd(&stream) }
+        var out = Data()
+        let chunk = 65536
+        var buf = [UInt8](repeating: 0, count: chunk)
+        var input = [UInt8](data)
+        let inCount = input.count
+        input.withUnsafeMutableBufferPointer { inPtr in
+            stream.next_in = inPtr.baseAddress
+            stream.avail_in = uInt(inCount)
+            var status: Int32 = Z_OK
+            repeat {
+                buf.withUnsafeMutableBufferPointer { outPtr in
+                    stream.next_out = outPtr.baseAddress
+                    stream.avail_out = uInt(chunk)
+                    status = deflate(&stream, Z_FINISH)
+                    out.append(outPtr.baseAddress!, count: chunk - Int(stream.avail_out))
+                }
+            } while status == Z_OK
+        }
+        let path = NSTemporaryDirectory() + "gz_\(UUID().uuidString).gz"
+        try out.write(to: URL(fileURLWithPath: path))
+        return path
     }
 }

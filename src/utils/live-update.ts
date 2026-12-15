@@ -1,9 +1,11 @@
 /**
  * Capawesome Live Update integration for native app shell updates.
  *
- * Bundle manifests and assets are hosted as GitHub Releases on the main repo.
- * The unified manifest at the permanent "manifest" release tag contains a
- * `bundle` section with absolute URLs to release assets.
+ * Bundles are hosted on R2 (cdn.lexiklar.app). The manifest's `bundles` map is
+ * keyed by Capacitor major version: a bundle only runs on a native shell built
+ * with the same Capacitor major, since JS and native bridge must match. The
+ * legacy `bundle` key is what Capacitor 8 store builds read and must never
+ * point at a bundle built for another major.
  *
  * Web builds use the PWA service worker instead — this module is a no-op on web.
  */
@@ -51,7 +53,7 @@ export async function checkAppUpdate(): Promise<AppUpdateInfo | null> {
 
   try {
     const manifest = await fetchManifest();
-    const bundle = manifest.bundle;
+    const bundle = manifest.bundles?.[__CAPACITOR_MAJOR__];
     if (!bundle) return null;
 
     const currentVersion = __APP_VERSION__;

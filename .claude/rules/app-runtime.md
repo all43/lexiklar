@@ -75,12 +75,18 @@ Test on simulator: `xcrun simctl openurl booted "lexiklar:///word/nouns/Tisch/?s
 A minimal Capacitor plugin using platform-native SQLite. No encryption, no external dependencies. SPM-native (no CocoaPods).
 
 **API** (`src/definitions.ts`):
-- `open({ path, readOnly })` — open DB, copy from bundled assets if needed
+- `open({ path, readOnly })` — open DB (Android copies the bundled DB on first use; iOS opens the bundled DB read-only and copies on first write)
 - `query({ sql, params })` → `{ rows: Record<string, unknown>[] }`
 - `execute({ sql, transaction })` → `{ changes: number }` — multi-statement SQL for OTA patches
 - `close()` / `deleteDatabase({ path })` / `getDatabasePath()`
 
-**Structure**: `ios/Plugin/` (Swift, single SPM target), `android/src/main/` (Java). Tests in `ios/Tests/` — run via `cd plugins/lexiklar-sqlite && swift test` (13 unit tests for the core SQLite wrapper).
+**Write safety** — every write that replaces the DB file goes to a temp file first and is renamed into place only once complete: the first-launch asset copy (Android), copy-on-write from the bundle (iOS), and `importDatabaseFromUrl` (both — downloads to `<db>.download`, rejects non-2xx, and iOS rejects gzip without an end-of-stream marker). The current DB stays open and untouched until then, so a killed app or failed download never leaves a truncated DB that later launches would open. `open()` deletes stale `.tmp`/`.download` leftovers; deleting or replacing a DB also removes `-journal`/`-wal`/`-shm` side files. `applyUpdate()` reopens the DB if a native import fails.
+
+**Parameter binding** is typed on all three backends (null / integer / real / text). Android uses `rawQueryWithFactory` + `SQLiteQuery.bind*` — plain `rawQuery(String[])` binds everything as text and throws on null.
+
+**Structure**: `ios/SqliteDb/` (Swift target `SqliteDb` — the core SQLite wrapper, no Capacitor dependency), `ios/Plugin/` (Capacitor bridge target, imports `SqliteDb`), `android/src/main/` (Java). Tests in `ios/Tests/` (18 unit tests for `SqliteDb`, incl. truncated/non-gzip input and NSNull binding, fixture DB in `Fixtures/` — a folder named `Resources` breaks iOS bundle code signing). Run via `cd plugins/lexiklar-sqlite && pnpm test:ios` (`xcodebuild test` on an iOS simulator — `swift test` can't work because it builds the iOS-only Capacitor package for macOS). Requires a prior `npx cap sync ios`.
+
+**Package.swift** finds Capacitor by walking up from its own directory to `ios/App/CapApp-SPM/symlinks/capacitor-ios` (the link `cap sync` creates), so it resolves both from `plugins/` and from pnpm's hard-linked copy in `node_modules/.pnpm`. The `.package(name:path:)` call uses variables on purpose — `cap sync` only rewrites dependency calls that name Capacitor literally, and its rewrite would pin a path valid from `node_modules` only. pnpm copies only the folders in `package.json` `files`; editing the plugin can break its hard links, so after changing plugin files run `pnpm install --force` before syncing.
 
 **Why custom**: `@capacitor-community/sqlite` requires CocoaPods (no SPM support). Capawesome SQLite is paywalled. Our needs are minimal (open, query, execute, close) so a ~300-line custom plugin is simpler and dependency-free.
 
@@ -231,13 +237,14 @@ Three independent update channels:
     "full_db_size": 232763392,
     "full_db_gz": { "url": "https://cdn.lexiklar.app/lexiklar.db.gz", "size": 54242223 }
   },
-  "bundle": {
-    "current_version": "0.9.1",
-    "url": "https://github.com/.../releases/download/app-v0.9.1/0.9.1.zip",
-    "size": 2345678
+  "bundle": { "current_version": "1.2.3", "url": "https://cdn.lexiklar.app/bundles/1.2.3.zip", "size": 2345678 },
+  "bundles": {
+    "9": { "current_version": "1.3.0", "url": "https://cdn.lexiklar.app/bundles/1.3.0.zip", "size": 2345678 }
   }
 }
 ```
+
+**OTA bundles are keyed by Capacitor major** (`bundles["<major>"]`). A JS bundle must only run on a native shell built with the same Capacitor major — the JS bridge and native plugins have to match. Clients read `bundles[__CAPACITOR_MAJOR__]` (Vite define from the installed `@capacitor/core`). The legacy `bundle` key is what Capacitor 8 store builds read (their code can't change), so `deploy-pwa.yml` only writes it for Capacitor 8 bundles — it stays frozen at the last Capacitor 8 bundle. When bumping Capacitor's major, nothing else is needed: the new major gets its own slot and old store builds keep their own.
 
 All asset URLs in the manifest are absolute R2 CDN URLs (`cdn.lexiklar.app`).
 
@@ -253,7 +260,7 @@ All asset URLs in the manifest are absolute R2 CDN URLs (`cdn.lexiklar.app`).
 
 **Capawesome flow** (`src/utils/live-update.ts`):
 1. `notifyReady()` called on every startup to confirm current bundle is stable (prevents rollback)
-2. `checkAppUpdate()` uses the shared `fetchManifest()`, reads `bundle` section, compares version against `__APP_VERSION__` using semver (ignores `+build` suffix, only updates when manifest is strictly newer — no downgrades)
+2. `checkAppUpdate()` uses the shared `fetchManifest()`, reads `bundles[__CAPACITOR_MAJOR__]`, compares version against `__APP_VERSION__` using semver (ignores `+build` suffix, only updates when manifest is strictly newer — no downgrades)
 3. If update available, `AppUpdatePrompt.vue` shows a toast (mounted in `App.vue`, native only). Also visible as a list item in Settings.
 4. `downloadAndApplyAppUpdate()` downloads zip via `LiveUpdate.downloadBundle()`, stages with `setNextBundle()`
 5. User taps "Restart" in toast or Settings to load new bundle via `LiveUpdate.reload()`
@@ -280,7 +287,7 @@ Diffs `words` and `examples` tables using the `hash` column (SHA-256 of JSON `da
 **GitHub Actions**:
 - **`publish-data.yml`** (`publish-db` job): triggers on push to `data/`, `scripts/build-index.ts`, or manual dispatch. Builds index, uploads DB + gzipped DB + patches + manifest to R2 CDN.
 - **`deploy-pwa.yml`** (`deploy` job): triggers on push to `src/`, `public/`, etc. Builds app, deploys to Cloudflare Pages.
-- **`deploy-pwa.yml`** (`publish-bundle` job): manual dispatch checkbox. Builds Capawesome OTA bundle zip, uploads to R2 (`bundles/<version>.zip`), updates manifest on R2.
+- **`deploy-pwa.yml`** (`publish-bundle` job): manual dispatch checkbox. Builds Capawesome OTA bundle zip, uploads to R2 (`bundles/<version>.zip`), writes it to the manifest's `bundles[<Capacitor major>]` (and legacy `bundle` only for Capacitor 8).
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (for Pages + R2). `GITHUB_TOKEN` automatic (used by publish-data for archival releases).
 
 ## Report Worker (`workers/report-worker.js`)

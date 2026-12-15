@@ -115,6 +115,9 @@ jobs:
           npm i -g wrangler@4
 
           VERSION=$(node -p "require('./package.json').version")
+          # Bundles are keyed by Capacitor major: a JS bundle must only reach native
+          # shells built with the same Capacitor major (see src/utils/live-update.ts).
+          CAP_MAJOR=$(node -p "require('@capacitor/core/package.json').version.split('.')[0]")
           mkdir -p /tmp/bundle-assets
           cd dist && zip -r "/tmp/bundle-assets/${VERSION}.zip" .
           cd ..
@@ -134,11 +137,15 @@ jobs:
           node -e "
             const fs = require('fs');
             const m = JSON.parse(fs.readFileSync('/tmp/manifest/manifest.json', 'utf-8'));
-            m.bundle = {
+            const entry = {
               current_version: '${VERSION}',
               url: '${BUNDLE_URL}',
               size: ${BUNDLE_SIZE}
             };
+            m.bundles = m.bundles || {};
+            m.bundles['${CAP_MAJOR}'] = entry;
+            // Legacy key read by Capacitor 8 store builds — only ever a Capacitor 8 bundle.
+            if ('${CAP_MAJOR}' === '8') m.bundle = entry;
             fs.writeFileSync('/tmp/manifest/manifest.json', JSON.stringify(m, null, 2) + '\n');
           "
 
@@ -147,7 +154,7 @@ jobs:
             --file /tmp/manifest/manifest.json \
             --content-type application/json --remote
 
-          echo "Uploaded bundle v${VERSION} ($(( BUNDLE_SIZE / 1024 )) KB) to cdn.lexiklar.app"
+          echo "Uploaded bundle v${VERSION} for Capacitor ${CAP_MAJOR} ($(( BUNDLE_SIZE / 1024 )) KB) to cdn.lexiklar.app"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

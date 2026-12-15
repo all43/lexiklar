@@ -14,6 +14,12 @@ public class SqliteDb {
         lock.lock()
         defer { lock.unlock() }
 
+        // Re-opening (e.g. after a WebView reload) must not leak the old handle
+        if let old = db {
+            sqlite3_close(old)
+            db = nil
+        }
+
         let flags = readOnly
             ? SQLITE_OPEN_READONLY
             : SQLITE_OPEN_READWRITE
@@ -72,7 +78,10 @@ public class SqliteDb {
         var errmsg: UnsafeMutablePointer<CChar>?
 
         if transaction {
-            sqlite3_exec(db, "BEGIN TRANSACTION", nil, nil, nil)
+            let beginRc = sqlite3_exec(db, "BEGIN TRANSACTION", nil, nil, nil)
+            if beginRc != SQLITE_OK {
+                throw SqliteError.execFailed(message: String(cString: sqlite3_errmsg(db)), code: beginRc)
+            }
         }
 
         let rc = sqlite3_exec(db, sql, nil, nil, &errmsg)
@@ -86,11 +95,17 @@ public class SqliteDb {
         }
         sqlite3_free(errmsg)
 
+        let changes = Int(sqlite3_changes(db))
         if transaction {
-            sqlite3_exec(db, "COMMIT", nil, nil, nil)
+            let commitRc = sqlite3_exec(db, "COMMIT", nil, nil, nil)
+            if commitRc != SQLITE_OK {
+                let msg = String(cString: sqlite3_errmsg(db))
+                sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+                throw SqliteError.execFailed(message: msg, code: commitRc)
+            }
         }
 
-        return Int(sqlite3_changes(db))
+        return changes
     }
 
     /// Close the database connection.
@@ -113,7 +128,8 @@ public class SqliteDb {
     private func bindValue(stmt: OpaquePointer, index: Int32, value: Any?) throws {
         let rc: Int32
         switch value {
-        case nil:
+        case nil, is NSNull:
+            // JS null arrives from the Capacitor bridge as NSNull, not nil
             rc = sqlite3_bind_null(stmt, index)
         case let v as String:
             rc = sqlite3_bind_text(stmt, index, (v as NSString).utf8String, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
@@ -159,6 +175,8 @@ public class SqliteDb {
 
     /// Streaming gzip decompression from file to file using zlib.
     /// Memory usage stays under ~128 KB regardless of file size.
+    /// Throws if the input is not gzip, is corrupt, or is truncated (no end-of-stream
+    /// marker), so a partial download is never accepted as a complete database.
     public static func decompressGzipFile(from sourcePath: String, to destPath: String) throws {
         guard let sourceFile = fopen(sourcePath, "rb") else {
             throw SqliteError.execFailed(message: "Cannot open source file", code: -1)
@@ -182,6 +200,7 @@ public class SqliteDb {
         let outputBuf = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
         defer { inputBuf.deallocate(); outputBuf.deallocate() }
 
+        var finished = false
         outer: while true {
             let bytesRead = fread(inputBuf, 1, chunkSize, sourceFile)
             if bytesRead == 0 { break }
@@ -199,12 +218,18 @@ public class SqliteDb {
                 }
 
                 let produced = chunkSize - Int(stream.avail_out)
-                if produced > 0 {
-                    fwrite(outputBuf, 1, produced, destFile)
+                if produced > 0, fwrite(outputBuf, 1, produced, destFile) != produced {
+                    throw SqliteError.execFailed(message: "Write failed (disk full?)", code: -1)
                 }
 
-                if status == Z_STREAM_END { break outer }
+                if status == Z_STREAM_END { finished = true; break outer }
             } while stream.avail_out == 0
+        }
+        guard finished else {
+            throw SqliteError.execFailed(message: "Gzip stream is truncated", code: -1)
+        }
+        guard fflush(destFile) == 0 else {
+            throw SqliteError.execFailed(message: "Write failed (disk full?)", code: -1)
         }
     }
 }

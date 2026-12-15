@@ -7,6 +7,9 @@ import { readFileSync } from 'fs';
 import { execSync } from 'child_process';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf-8'));
+// Major version of the Capacitor runtime this JS is built against. OTA bundles are
+// published per major so a bundle never lands on a native shell of another major.
+const capacitorMajor = JSON.parse(readFileSync('node_modules/@capacitor/core/package.json', 'utf-8')).version.split('.')[0];
 const gitHash = (() => {
   try { return execSync('git rev-parse --short=7 HEAD').toString().trim(); }
   catch { return 'dev'; }
@@ -108,6 +111,7 @@ export default defineConfig({
   ],
   define: {
     __APP_VERSION__: JSON.stringify(`${pkg.version}+${gitHash}`),
+    __CAPACITOR_MAJOR__: JSON.stringify(capacitorMajor),
   },
   server: {
     host: '127.0.0.1',
