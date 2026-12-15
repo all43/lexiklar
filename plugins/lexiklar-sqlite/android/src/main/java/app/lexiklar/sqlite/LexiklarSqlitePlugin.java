@@ -55,12 +55,10 @@ public class LexiklarSqlitePlugin extends Plugin {
     }
 
     /**
-     * Stream `in` into `dest` via `dest.tmp` + rename. The previous `dest`
-     * stays intact until the new file is complete and synced.
+     * Stream `in` into `dest` and fsync. Deletes `dest` if streaming fails.
      */
-    static void writeAtomically(InputStream in, File dest) throws IOException {
-        File tmp = new File(dest.getPath() + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
+    static void streamToFile(InputStream in, File dest) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(dest)) {
             byte[] buf = new byte[65536];
             int len;
             while ((len = in.read(buf)) > 0) {
@@ -68,22 +66,37 @@ public class LexiklarSqlitePlugin extends Plugin {
             }
             out.getFD().sync();
         } catch (IOException e) {
-            tmp.delete();
+            dest.delete();
             throw e;
         }
-        deleteDbFiles(dest);
+    }
+
+    /**
+     * Stream `in` into `dest` via `dest.tmp` + atomic rename(2). The previous
+     * `dest` stays intact until replaced in a single rename.
+     */
+    static void writeAtomically(InputStream in, File dest) throws IOException {
+        File tmp = new File(dest.getPath() + ".tmp");
+        streamToFile(in, tmp);
+        deleteSideFiles(dest);
         if (!tmp.renameTo(dest)) {
             tmp.delete();
             throw new IOException("Failed to move new database into place");
         }
     }
 
-    /** Delete a DB file and its rollback-journal / WAL side files. */
-    static void deleteDbFiles(File dbFile) {
-        for (String suffix : new String[] { "", "-journal", "-wal", "-shm" }) {
+    /** Delete rollback-journal / WAL side files next to a DB. */
+    static void deleteSideFiles(File dbFile) {
+        for (String suffix : new String[] { "-journal", "-wal", "-shm" }) {
             File f = new File(dbFile.getPath() + suffix);
             if (f.exists()) f.delete();
         }
+    }
+
+    /** Delete a DB file and its rollback-journal / WAL side files. */
+    static void deleteDbFiles(File dbFile) {
+        if (dbFile.exists()) dbFile.delete();
+        deleteSideFiles(dbFile);
     }
 
     private static String databaseDirectory(Context context) {
@@ -193,13 +206,13 @@ public class LexiklarSqlitePlugin extends Plugin {
 
         new Thread(() -> {
             HttpURLConnection conn = null;
+            File tmp = new File(dbFile.getPath() + ".download");
             try {
                 new File(dbDir).mkdirs();
 
                 // Download + decompress into a temp file first. The current DB
                 // stays in place (and open) until the new one is complete, so a
                 // failed or interrupted download leaves the app working.
-                File tmp = new File(dbFile.getPath() + ".download");
                 conn = (HttpURLConnection) new URL(urlString).openConnection();
                 int status = conn.getResponseCode();
                 if (status < 200 || status >= 300) {
@@ -207,11 +220,11 @@ public class LexiklarSqlitePlugin extends Plugin {
                 }
                 try (InputStream raw = new BufferedInputStream(conn.getInputStream());
                      GZIPInputStream gzip = new GZIPInputStream(raw)) {
-                    writeAtomically(gzip, tmp);
+                    streamToFile(gzip, tmp);
                 }
 
                 db.close();
-                deleteDbFiles(dbFile);
+                deleteSideFiles(dbFile);
                 if (!tmp.renameTo(dbFile)) {
                     tmp.delete();
                     throw new IOException("Failed to move new database into place");
@@ -219,6 +232,7 @@ public class LexiklarSqlitePlugin extends Plugin {
 
                 call.resolve();
             } catch (Exception e) {
+                if (tmp.exists()) tmp.delete();
                 call.reject("Import failed: " + e.getMessage());
             } finally {
                 if (conn != null) conn.disconnect();

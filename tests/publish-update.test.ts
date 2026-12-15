@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import Database from "better-sqlite3";
 import { mkdirSync, rmSync, existsSync } from "fs";
 import { join } from "path";
-import { extractHashes, generatePatchFromHashes, mergeManifestPatches, type DbHashes } from "../scripts/publish-update.js";
+import { buildUnifiedManifest, extractHashes, generatePatchFromHashes, mergeManifestPatches, type DbHashes } from "../scripts/publish-update.js";
 
 // ---- Helpers ----
 
@@ -425,5 +425,33 @@ describe("mergeManifestPatches", () => {
     const existing = { v1: p("v1_to_v3.sql.gz") };
     const result = mergeManifestPatches(existing, [], "v3");
     expect(Object.keys(result)).toEqual(["v1"]);
+  });
+});
+
+describe("buildUnifiedManifest", () => {
+  const db = {
+    current_version: "abc123",
+    built_at: "2026-12-15",
+    patches: {},
+    full_db_size: 1000,
+    full_db_gz: { url: "https://cdn.lexiklar.app/lexiklar.db.gz", size: 200 },
+  };
+
+  it("preserves both legacy bundle and Capacitor-major bundles slots", () => {
+    const existing = {
+      bundle: { current_version: "1.2.3", url: "https://cdn.lexiklar.app/bundles/1.2.3.zip", size: 500 },
+      bundles: {
+        "9": { current_version: "1.3.0", url: "https://cdn.lexiklar.app/bundles/cap9/1.3.0.zip", size: 600 },
+      },
+    };
+    const manifest = buildUnifiedManifest(db, existing);
+    expect(manifest.bundle).toEqual(existing.bundle);
+    expect(manifest.bundles).toEqual(existing.bundles);
+  });
+
+  it("omits bundle slots when absent on existing manifest", () => {
+    const manifest = buildUnifiedManifest(db, null);
+    expect("bundle" in manifest).toBe(false);
+    expect("bundles" in manifest).toBe(false);
   });
 });

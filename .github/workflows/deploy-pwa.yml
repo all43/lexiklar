@@ -122,10 +122,12 @@ jobs:
           cd dist && zip -r "/tmp/bundle-assets/${VERSION}.zip" .
           cd ..
           BUNDLE_SIZE=$(stat --format=%s "/tmp/bundle-assets/${VERSION}.zip" 2>/dev/null || stat -f%z "/tmp/bundle-assets/${VERSION}.zip")
-          BUNDLE_URL="https://cdn.lexiklar.app/bundles/${VERSION}.zip"
+          BUNDLE_KEY="bundles/cap${CAP_MAJOR}/${VERSION}.zip"
+          BUNDLE_URL="https://cdn.lexiklar.app/${BUNDLE_KEY}"
 
-          # Upload bundle zip to R2
-          wrangler r2 object put "lexiklar-data/bundles/${VERSION}.zip" \
+          # Upload bundle zip to R2 (namespaced by Capacitor major so a version
+          # bump mismatch can never overwrite an older major's bundle zip).
+          wrangler r2 object put "lexiklar-data/${BUNDLE_KEY}" \
             --file "/tmp/bundle-assets/${VERSION}.zip" \
             --content-type application/zip --remote
 

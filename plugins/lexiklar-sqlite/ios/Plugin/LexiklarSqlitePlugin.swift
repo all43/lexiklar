@@ -17,7 +17,12 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let db = SqliteDb()
-    private var currentPath: String?
+    private let pathLock = NSLock()
+    private var _currentPath: String?
+    private var currentPath: String? {
+        get { pathLock.lock(); defer { pathLock.unlock() }; return _currentPath }
+        set { pathLock.lock(); defer { pathLock.unlock() }; _currentPath = newValue }
+    }
 
     /// Resolve a database path, preferring the writable copy if it exists,
     /// otherwise returning the bundled path directly (read-only, no copy).
@@ -75,11 +80,15 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
             atPath: dbDir, withIntermediateDirectories: true)
         let stagingPath = dbPath + ".tmp"
         try? FileManager.default.removeItem(atPath: stagingPath)
-        try FileManager.default.copyItem(atPath: src, toPath: stagingPath)
-        Self.removeDbFiles(at: dbPath)
-        try FileManager.default.moveItem(atPath: stagingPath, toPath: dbPath)
+        do {
+            try FileManager.default.copyItem(atPath: src, toPath: stagingPath)
+            db.close()
+            try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
+        } catch {
+            try? FileManager.default.removeItem(atPath: stagingPath)
+            throw error
+        }
 
-        db.close()
         try db.open(path: dbPath, readOnly: false)
         currentPath = dbPath
         return dbPath
@@ -172,18 +181,29 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
             if FileManager.default.fileExists(atPath: dbPath) {
                 try FileManager.default.removeItem(atPath: dbPath)
             }
-            Self.removeDbFiles(at: dbPath)
+            Self.removeSideFiles(at: dbPath)
             call.resolve()
         } catch {
             call.reject("Failed to delete database: \(error.localizedDescription)")
         }
     }
 
-    /// Remove a DB file and its rollback-journal / WAL side files. A stale
-    /// journal left next to a replaced DB would be "recovered" into it.
-    static func removeDbFiles(at dbPath: String) {
-        for suffix in ["", "-journal", "-wal", "-shm"] {
+    /// Remove rollback-journal / WAL side files next to a DB. A stale journal
+    /// left next to a replaced DB would be "recovered" into it.
+    static func removeSideFiles(at dbPath: String) {
+        for suffix in ["-journal", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: dbPath + suffix)
+        }
+    }
+
+    /// Atomically replace `dbPath` with `stagingPath` via POSIX rename(2),
+    /// leaving no window where neither the old nor new DB exists.
+    static func replaceDbAtomically(from stagingPath: String, to dbPath: String) throws {
+        removeSideFiles(at: dbPath)
+        guard Darwin.rename(stagingPath, dbPath) == 0 else {
+            let code = errno
+            let msg = String(cString: strerror(code))
+            throw SqliteError.execFailed(message: "Failed to replace database: \(msg)", code: code)
         }
     }
 
@@ -229,8 +249,7 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
                 try SqliteDb.decompressGzipFile(from: tempUrl.path, to: stagingPath)
 
                 self.db.close()
-                Self.removeDbFiles(at: dbPath)
-                try FileManager.default.moveItem(atPath: stagingPath, toPath: dbPath)
+                try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
                 self.currentPath = dbPath
                 call.resolve()
             } catch {

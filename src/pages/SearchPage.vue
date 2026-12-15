@@ -925,7 +925,8 @@ const pageRef = ref<{ $el: HTMLElement } | null>(null);
 const SCROLL_DISMISS_THRESHOLD_PX = 10;
 let touchStartY: number | null = null;
 function onTouchStart(e: TouchEvent) {
-  const target = e.target as HTMLElement | null;
+  // TouchEvent.target can be a Text node on iOS WebKit, which lacks .closest().
+  const target = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
   // Touches on the searchbar itself (caret moves, text selection) never dismiss.
   touchStartY = target?.closest(".searchbar") ? null : e.touches[0]?.clientY ?? null;
 }

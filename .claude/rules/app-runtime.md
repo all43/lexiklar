@@ -206,7 +206,7 @@ Configured via `vite-plugin-pwa` in `vite.config.ts`. Capacitor provides no PWA 
 **Cloudflare R2** (`cdn.lexiklar.app`):
 - Bucket `lexiklar-data` with custom domain `cdn.lexiklar.app`
 - CORS: restricted to `https://lexiklar.app` and `https://*.lexiklar.app`
-- Stores: `manifest.json`, `lexiklar.db`, `lexiklar.db.gz`, `patches/*.sql.gz`, `bundles/<version>.zip`
+- Stores: `manifest.json`, `lexiklar.db`, `lexiklar.db.gz`, `patches/*.sql.gz`, `bundles/cap<major>/<version>.zip`
 - Updated by `.github/workflows/publish-data.yml` via `wrangler r2 object put`
 
 **Interaction with OTA DB updates**: the SW does not interfere with `checkForUpdates()` — those are cross-origin fetches to CDN URLs which bypass the SW's scope.
@@ -224,7 +224,7 @@ Three independent update channels:
 | **Capawesome live update** | App shell on native iOS/Android | `@capawesome/capacitor-live-update` → `live-update.ts` → `AppUpdatePrompt.vue` toast | Auto on startup (no throttle) + manual in Settings |
 
 **Asset hosting**:
-- **R2 CDN** (`cdn.lexiklar.app`) — all assets: `manifest.json`, `lexiklar.db`, `lexiklar.db.gz`, `patches/*.sql.gz`, `bundles/<version>.zip`
+- **R2 CDN** (`cdn.lexiklar.app`) — all assets: `manifest.json`, `lexiklar.db`, `lexiklar.db.gz`, `patches/*.sql.gz`, `bundles/cap<major>/<version>.zip`
 - **GitHub Releases** — `data-*` tags kept for archival only
 
 **Unified manifest format** (on the `manifest` release):
@@ -239,7 +239,7 @@ Three independent update channels:
   },
   "bundle": { "current_version": "1.2.3", "url": "https://cdn.lexiklar.app/bundles/1.2.3.zip", "size": 2345678 },
   "bundles": {
-    "9": { "current_version": "1.3.0", "url": "https://cdn.lexiklar.app/bundles/1.3.0.zip", "size": 2345678 }
+    "9": { "current_version": "1.3.0", "url": "https://cdn.lexiklar.app/bundles/cap9/1.3.0.zip", "size": 2345678 }
   }
 }
 ```
@@ -287,7 +287,7 @@ Diffs `words` and `examples` tables using the `hash` column (SHA-256 of JSON `da
 **GitHub Actions**:
 - **`publish-data.yml`** (`publish-db` job): triggers on push to `data/`, `scripts/build-index.ts`, or manual dispatch. Builds index, uploads DB + gzipped DB + patches + manifest to R2 CDN.
 - **`deploy-pwa.yml`** (`deploy` job): triggers on push to `src/`, `public/`, etc. Builds app, deploys to Cloudflare Pages.
-- **`deploy-pwa.yml`** (`publish-bundle` job): manual dispatch checkbox. Builds Capawesome OTA bundle zip, uploads to R2 (`bundles/<version>.zip`), writes it to the manifest's `bundles[<Capacitor major>]` (and legacy `bundle` only for Capacitor 8).
+- **`deploy-pwa.yml`** (`publish-bundle` job): manual dispatch checkbox. Builds Capawesome OTA bundle zip, uploads to R2 (`bundles/cap<major>/<version>.zip`), writes it to the manifest's `bundles[<Capacitor major>]` (and legacy `bundle` only for Capacitor 8).
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (for Pages + R2). `GITHUB_TOKEN` automatic (used by publish-data for archival releases).
 
 ## Report Worker (`workers/report-worker.js`)

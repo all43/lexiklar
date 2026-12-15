@@ -31,13 +31,27 @@ interface DbManifest {
   full_db_gz: { url: string; size: number };
 }
 
-interface UnifiedManifest {
+interface ManifestBundle {
+  current_version: string;
+  url: string;
+  size: number;
+}
+
+export interface UnifiedManifest {
   db: DbManifest;
-  bundle?: {
-    current_version: string;
-    url: string;
-    size: number;
-  };
+  bundle?: ManifestBundle;
+  bundles?: Record<string, ManifestBundle>;
+}
+
+/** Combine a freshly built DB manifest with any existing app-bundle slots. */
+export function buildUnifiedManifest(
+  db: DbManifest,
+  existing?: Pick<UnifiedManifest, "bundle" | "bundles"> | null,
+): UnifiedManifest {
+  const manifest: UnifiedManifest = { db };
+  if (existing?.bundle) manifest.bundle = existing.bundle;
+  if (existing?.bundles) manifest.bundles = existing.bundles;
+  return manifest;
 }
 
 /**
@@ -455,10 +469,7 @@ async function main(): Promise<void> {
     full_db_size: fullDbSize,
     full_db_gz: { url: fullDbGzUrl, size: fullDbGzSize },
   };
-  const manifest: UnifiedManifest = {
-    db: dbManifest,
-    bundle: existingManifest?.bundle,
-  };
+  const manifest = buildUnifiedManifest(dbManifest, existingManifest);
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
   console.log(`Manifest written: ${Object.keys(prunedPatches).length} patch(es), full DB ${(fullDbSize / (1024 * 1024)).toFixed(1)} MB`);
 

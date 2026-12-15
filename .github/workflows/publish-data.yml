@@ -126,18 +126,17 @@ jobs:
           done
 
           # Re-fetch manifest from R2 right before upload to capture any concurrent
-          # bundle section updates from publish-bundle (deploy-pwa.yml).
-          # publish-update.ts may have run while publish-bundle was uploading 0.9.x.
-          LATEST_BUNDLE=$(curl -sf "https://cdn.lexiklar.app/manifest.json" | node -e \
-            "let d=''; process.stdin.on('data',c=>d+=c).on('end',()=>{try{process.stdout.write(JSON.stringify(JSON.parse(d).bundle||null))}catch{process.stdout.write('null')}})")
-          if [ "$LATEST_BUNDLE" != "null" ] && [ -n "$LATEST_BUNDLE" ]; then
+          # bundle/bundles updates from publish-bundle (deploy-pwa.yml).
+          if curl -sf "https://cdn.lexiklar.app/manifest.json" -o /tmp/latest-manifest.json; then
             node -e "
               const fs = require('fs');
+              const latest = JSON.parse(fs.readFileSync('/tmp/latest-manifest.json', 'utf-8'));
               const m = JSON.parse(fs.readFileSync('/tmp/release-assets/manifest.json', 'utf-8'));
-              m.bundle = ${LATEST_BUNDLE};
+              if (latest.bundle) m.bundle = latest.bundle;
+              if (latest.bundles) m.bundles = latest.bundles;
               fs.writeFileSync('/tmp/release-assets/manifest.json', JSON.stringify(m, null, 2) + '\n');
             "
-            echo "Merged latest bundle section into manifest"
+            echo "Merged latest bundle sections into manifest"
           fi
 
           wrangler r2 object put lexiklar-data/manifest.json \
