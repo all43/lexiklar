@@ -1,5 +1,5 @@
 <template>
-  <f7-page name="search" :with-subnavbar="searchBarMode === 'subnavbar'" :class="{ 'page-searchbar-bottom': searchBarMode === 'bottom' }" @page:tabshow="onPageVisible" @page:afterin="onPageVisible">
+  <f7-page ref="pageRef" name="search" :with-subnavbar="searchBarMode === 'subnavbar'" :class="{ 'page-searchbar-bottom': searchBarMode === 'bottom' }" @page:tabshow="onPageVisible" @page:afterin="onPageVisible">
     <f7-navbar title="Lexiklar">
       <f7-subnavbar v-if="searchBarMode === 'subnavbar' && canSearch" :inner="false">
         <f7-searchbar
@@ -243,6 +243,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { Capacitor } from "@capacitor/core";
+import { Keyboard } from "@capacitor/keyboard";
 import { f7, theme as f7theme } from "framework7-vue";
 import { effectiveLocale, t } from "../js/i18n.js";
 import { submitReport } from "../utils/report.js";
@@ -916,6 +917,39 @@ function applyPasteFix() {
     });
   });
 }
+
+// Dismiss the keyboard when the user drags the result list (iOS/Android/mobile
+// web). Uses touchmove rather than scroll: with Keyboard resize "body" the
+// keyboard opening itself resizes/scrolls the page, which must not blur.
+const pageRef = ref<{ $el: HTMLElement } | null>(null);
+const SCROLL_DISMISS_THRESHOLD_PX = 10;
+let touchStartY: number | null = null;
+function onTouchStart(e: TouchEvent) {
+  const target = e.target as HTMLElement | null;
+  // Touches on the searchbar itself (caret moves, text selection) never dismiss.
+  touchStartY = target?.closest(".searchbar") ? null : e.touches[0]?.clientY ?? null;
+}
+function onTouchMove(e: TouchEvent) {
+  if (touchStartY === null) return;
+  const y = e.touches[0]?.clientY;
+  if (y === undefined || Math.abs(y - touchStartY) < SCROLL_DISMISS_THRESHOLD_PX) return;
+  touchStartY = null;
+  const active = document.activeElement as HTMLInputElement | null;
+  if (!active?.matches('.searchbar input[type="search"]')) return;
+  if (!active.value) {
+    // Empty query: F7 dims the page with a backdrop while the searchbar is
+    // enabled. Blurring alone would leave the backdrop over the home list (the
+    // next tap would land on it), so close the searchbar the way Cancel does.
+    const el = active.closest<HTMLElement>(".searchbar");
+    const searchbar = el ? f7.searchbar.get(el) : undefined;
+    if (searchbar) searchbar.disable();
+    else active.blur();
+  } else {
+    active.blur();
+  }
+  if (!isWeb) Keyboard.hide().catch(() => {});
+}
+function onTouchEnd() { touchStartY = null; }
 const onPopState = () => {
   if (!window.location.pathname.startsWith('/search/')) {
     searchQuery.value = '';
@@ -929,6 +963,11 @@ const onPopState = () => {
 onMounted(() => {
   applyPasteFix();
   window.addEventListener('popstate', onPopState);
+  const el = pageRef.value?.$el;
+  el?.addEventListener('touchstart', onTouchStart, { passive: true });
+  el?.addEventListener('touchmove', onTouchMove, { passive: true });
+  el?.addEventListener('touchend', onTouchEnd, { passive: true });
+  el?.addEventListener('touchcancel', onTouchEnd, { passive: true });
   // Restore search query from URL on page reload (e.g. /search/Bank/)
   const urlQuery = props.f7route?.params?.query as string | undefined;
   if (!searchQuery.value && canSearch.value && urlQuery) {
@@ -938,6 +977,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener('popstate', onPopState);
+  const el = pageRef.value?.$el;
+  el?.removeEventListener('touchstart', onTouchStart);
+  el?.removeEventListener('touchmove', onTouchMove);
+  el?.removeEventListener('touchend', onTouchEnd);
+  el?.removeEventListener('touchcancel', onTouchEnd);
   if (onlineSearchAbort) {
     onlineSearchAbort.abort();
     onlineSearchAbort = null;
