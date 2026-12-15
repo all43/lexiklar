@@ -84,12 +84,16 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
             try FileManager.default.copyItem(atPath: src, toPath: stagingPath)
             db.close()
             try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
+            try db.open(path: dbPath, readOnly: false)
         } catch {
             try? FileManager.default.removeItem(atPath: stagingPath)
+            // Keep the app working: fall back to the read-only bundled DB.
+            if (try? db.open(path: src, readOnly: true)) != nil {
+                currentPath = src
+            }
             throw error
         }
 
-        try db.open(path: dbPath, readOnly: false)
         currentPath = dbPath
         return dbPath
     }
