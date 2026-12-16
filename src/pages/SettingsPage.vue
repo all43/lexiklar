@@ -2,12 +2,12 @@
   <f7-page name="settings">
     <f7-navbar :title="t('settings.title')" />
 
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item @click="openGrammar" link="#" :title="t('settings.grammarReference')" />
     </f7-list>
 
     <f7-block-title>{{ t('settings.language') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item
         v-for="opt in LANG_OPTIONS"
         :key="opt.value"
@@ -21,7 +21,7 @@
     </f7-list>
 
     <f7-block-title>{{ t('settings.appearance') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item
         v-for="opt in THEME_OPTIONS"
         :key="opt.value"
@@ -33,7 +33,7 @@
         @change="setTheme(opt.value)"
       />
     </f7-list>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item :title="t('settings.highContrast')">
         <template #after>
           <f7-toggle :checked="highContrast" @toggle:change="setHighContrast" />
@@ -43,7 +43,7 @@
     <f7-block-footer class="padding-horizontal">
       {{ t('settings.highContrastFooter') }}
     </f7-block-footer>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item :title="t('settings.showArticles')">
         <template #after>
           <f7-toggle :checked="showArticles" @toggle:change="setShowArticles" />
@@ -53,7 +53,7 @@
     <f7-block-footer class="padding-horizontal">
       {{ t('settings.showArticlesFooter') }}
     </f7-block-footer>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item :title="t('settings.condensedGrammar')">
         <template #after>
           <f7-toggle :checked="condensedGrammar" @toggle:change="setCondensedGrammar" />
@@ -63,7 +63,7 @@
     <f7-block-footer class="padding-horizontal">
       {{ t('settings.condensedGrammarFooter') }}
     </f7-block-footer>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item :title="t('settings.showGrammarTags')">
         <template #after>
           <f7-toggle :checked="showGrammarTags" @toggle:change="setShowGrammarTags" />
@@ -75,7 +75,7 @@
     </f7-block-footer>
 
     <f7-block-title>{{ t('settings.searchBarPosition') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item
         v-for="opt in SEARCH_BAR_POSITION_OPTIONS"
         :key="opt.value"
@@ -89,7 +89,7 @@
     </f7-list>
 
     <f7-block-title>{{ t('settings.data') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-button :title="t('settings.clearHistory')" color="red" @click="confirmClear" />
       <f7-list-button :title="t('settings.clearFavorites')" color="red" @click="confirmClearFavorites" />
       <f7-list-button v-if="isWeb && dbCacheSize" color="red" @click="confirmClearCache">
@@ -102,7 +102,7 @@
     </f7-block-footer>
 
     <f7-block-title>{{ t('settings.dataSources') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item external link="https://de.wiktionary.org/" target="_blank" title="German Wiktionary" after="CC BY-SA 4.0" />
       <f7-list-item external link="https://kaikki.org/" target="_blank" title="Kaikki.org" after="(extraction)" />
       <f7-list-item external link="https://wortschatz-leipzig.de/en" target="_blank" title="Leipzig Corpora" after="CC BY 4.0" />
@@ -114,7 +114,7 @@
     </f7-block-footer>
 
     <f7-block-title>{{ t('settings.about') }}</f7-block-title>
-    <f7-list inset strong-ios outline-ios>
+    <f7-list inset strong-ios dividers-ios>
       <f7-list-item v-if="!isWeb" link="#" @click="rateApp" :title="t('settings.rateApp')" />
       <f7-list-item
         link="/privacy/"

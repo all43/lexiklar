@@ -865,3 +865,14 @@ mark.example-highlight {
   flex-shrink: 0;
   width: auto;
 }
+
+/* iOS Settings: grouped-list look like the system Settings app (white cards on a grey
+   page). tokens.css sets --f7-page-bg-color: #fff on :root, which overrides F7's grey
+   iOS page background app-wide, so restore it here for this page only. */
+.ios .page[data-name="settings"] {
+  --f7-page-bg-color: #f2f2f7;
+}
+.ios.dark .page[data-name="settings"] {
+  --f7-page-bg-color: #000;
+  --f7-list-strong-bg-color: #1c1c1e;
+}
