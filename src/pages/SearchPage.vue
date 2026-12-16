@@ -216,10 +216,35 @@
         </f7-list>
       </template>
 
-      <!-- Empty state -->
-      <f7-block v-if="!freqWords.length && !recentWords.length">
-        <p class="text-secondary">{{ t('search.emptyHint') }}</p>
-      </f7-block>
+      <!-- First run (no history yet): welcome + starter words that each show off
+           one strength of the dictionary, + a way into the grammar guides. -->
+      <template v-if="!freqWords.length && !recentWords.length">
+        <f7-block class="welcome-block">
+          <h2 class="welcome-title">{{ t('home.welcomeTitle') }}</h2>
+          <p class="text-secondary welcome-subtitle">{{ t('search.emptyHint') }}</p>
+        </f7-block>
+        <template v-if="starterWords.length">
+          <f7-block-title>{{ t('home.tryWord') }}</f7-block-title>
+          <f7-list class="home-list gloss-list" media-list>
+            <f7-list-item
+              v-for="item in starterWords"
+              :key="item.word.file"
+              :title="itemTitle(item.word)"
+              :subtitle="itemGlosses(item.word)"
+              :footer="t(item.hintKey)"
+              :link="`/word/${item.word.file}/?section=${item.section}`"
+            >
+              <template #after>
+                <WordListBadges :pos="item.word.pos" :gender="item.word.gender" :plural-dominant="item.word.pluralDominant" />
+              </template>
+            </f7-list-item>
+          </f7-list>
+        </template>
+        <f7-block-title>{{ t('home.learn') }}</f7-block-title>
+        <f7-list class="home-list">
+          <f7-list-item :title="t('settings.grammarReference')" :footer="t('home.grammarHint')" link="/grammar/" />
+        </f7-list>
+      </template>
     </template>
 
     <f7-block v-if="loading" class="text-align-center">
@@ -315,6 +340,16 @@ const vlData = ref<VLData>({ items: [], topPosition: 0 });
 let vl: unknown = null;
 const freqWords = ref<SearchResult[]>([]);
 const recentWords = ref<SearchResult[]>([]);
+
+/** First-run home screen: each word showcases one thing the dictionary does well. */
+/** `section` opens the word page scrolled to what the caption promises. */
+const STARTER_WORDS = [
+  { file: "nouns/Tisch", hintKey: "home.hintGenderCases", section: "grammar" },
+  { file: "verbs/anfangen", hintKey: "home.hintSeparable", section: "grammar" },
+  { file: "adjectives/gut", hintKey: "home.hintComparison", section: "grammar" },
+  { file: "verbs/bekommen", hintKey: "home.hintFalseFriend", section: "false-friend" },
+] as const;
+const starterWords = ref<{ word: SearchResult; hintKey: string; section: string }[]>([]);
 const loading = ref(true);
 const searchError = ref(false);
 const dbDownloading = ref(false);
@@ -872,6 +907,15 @@ async function loadHomeScreen(gen = 0) {
     if (!allKeys.length) {
       freqWords.value = [];
       recentWords.value = [];
+      if (!starterWords.value.length) {
+        const words = await getRelatedWords(STARTER_WORDS.map((s) => s.file));
+        if (gen && gen !== searchGen) return;
+        const byFile = new Map(words.map((w) => [w.file, w]));
+        starterWords.value = STARTER_WORDS.flatMap((s) => {
+          const word = byFile.get(s.file);
+          return word ? [{ word, hintKey: s.hintKey, section: s.section }] : [];
+        });
+      }
       loading.value = false;
       return;
     }
@@ -1078,6 +1122,19 @@ watch(results, (newResults) => {
 .offline-banner .button {
   max-width: 240px;
   margin: 12px auto 0;
+}
+.welcome-block {
+  margin: 20px 0 24px;
+}
+.welcome-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.welcome-subtitle {
+  font-size: 0.95rem;
+  line-height: 1.45;
+  margin: 0;
 }
 .online-home-card {
   max-width: 560px;
