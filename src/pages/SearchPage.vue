@@ -922,6 +922,17 @@ function applyPasteFix() {
 // web). Uses touchmove rather than scroll: with Keyboard resize "body" the
 // keyboard opening itself resizes/scrolls the page, which must not blur.
 const pageRef = ref<{ $el: HTMLElement } | null>(null);
+
+/** F7 searchbar instance, plus runtime members its typings leave out. */
+type F7Searchbar = NonNullable<ReturnType<typeof f7.searchbar.get>> & {
+  $backdropEl?: { hasClass(name: string): boolean };
+  backdropHide(): void;
+  /** `internal`: update F7's query state without touching the input or enabling. */
+  search(query: string, internal?: boolean): unknown;
+};
+function getSearchbar(el: HTMLElement | null | undefined): F7Searchbar | undefined {
+  return el ? (f7.searchbar.get(el) as F7Searchbar | undefined) : undefined;
+}
 const SCROLL_DISMISS_THRESHOLD_PX = 10;
 let touchStartY: number | null = null;
 function onTouchStart(e: TouchEvent) {
@@ -937,18 +948,34 @@ function onTouchMove(e: TouchEvent) {
   touchStartY = null;
   const active = document.activeElement as HTMLInputElement | null;
   if (!active?.matches('.searchbar input[type="search"]')) return;
-  if (!active.value) {
+  const searchbar = getSearchbar(active.closest<HTMLElement>(".searchbar"));
+  if (searchbar && !active.value) {
     // Empty query: F7 dims the page with a backdrop while the searchbar is
     // enabled. Blurring alone would leave the backdrop over the home list (the
     // next tap would land on it), so close the searchbar the way Cancel does.
-    const el = active.closest<HTMLElement>(".searchbar");
-    const searchbar = el ? f7.searchbar.get(el) : undefined;
-    if (searchbar) searchbar.disable();
-    else active.blur();
-  } else {
-    active.blur();
+    closeSearchbar(searchbar);
+  } else if (searchbar?.$backdropEl?.hasClass("searchbar-backdrop-in")) {
+    // A backdrop over real results blocks scrolling; drop it, keep the query.
+    searchbar.backdropHide();
   }
+  // Always blur: disable() is a no-op (and leaves focus) when F7 doesn't
+  // consider the searchbar enabled.
+  active.blur();
   if (!isWeb) Keyboard.hide().catch(() => {});
+}
+
+/**
+ * Close an F7 searchbar the way Cancel does, safe to call right after focus.
+ * On iOS, F7 sets `enabled` on focus but applies the enabled UI (backdrop,
+ * Cancel button) 400ms later. Disabling inside that window lets the late
+ * enable run anyway, leaving a backdrop that blocks scrolling while F7
+ * thinks the searchbar is closed, so Cancel and backdrop taps do nothing.
+ * Wait for that enable before disabling.
+ */
+function closeSearchbar(searchbar: F7Searchbar) {
+  if (!searchbar.enabled) return;
+  if (searchbar.$el.hasClass("searchbar-enabled")) searchbar.disable();
+  else searchbar.once("enable", () => searchbar.disable());
 }
 function onTouchEnd() { touchStartY = null; }
 const onPopState = () => {
@@ -991,8 +1018,17 @@ onBeforeUnmount(() => {
 watch(canSearch, applyPasteFix);
 watch(searchBarMode, applyPasteFix);
 
+// Keep F7's own query in step with searchQuery when it's set from outside the
+// searchbar (deep link, URL restore, back navigation). Otherwise F7 still thinks
+// the query is empty and shows its empty-query backdrop over the results on focus.
+function syncSearchbarQuery(q: string) {
+  const searchbar = getSearchbar(pageRef.value?.$el?.querySelector<HTMLElement>(".searchbar"));
+  if (searchbar && searchbar.query !== q) searchbar.search(q, true);
+}
+
 // --- Watchers ---
 watch(searchQuery, (q) => {
+  syncSearchbarQuery(q);
   if (!canSearch.value) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   const trimmed = q.trim();

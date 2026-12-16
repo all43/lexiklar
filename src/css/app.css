@@ -786,6 +786,19 @@ mark.example-highlight {
 .keyboard-open .page.page-searchbar-bottom > .page-content {
   --f7-page-content-extra-padding-bottom: 64px !important;
 }
+/* iOS: let the search page rubber-band even when the results fit on screen, like a
+   native list. WebKit only bounces a scroller whose content overflows, so an invisible
+   spacer 1px taller than the scroller guarantees overflow. */
+.ios .page[data-name="search"] > .page-content::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: calc(100% + 1px);
+  pointer-events: none;
+  visibility: hidden;
+}
 /* Proper Gestalt proximity: header stays closer to its content than to the element above */
 .block-title {
   margin-bottom: 6px !important;
