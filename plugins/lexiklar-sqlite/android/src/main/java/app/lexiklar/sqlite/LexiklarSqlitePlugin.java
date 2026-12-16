@@ -19,11 +19,17 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPInputStream;
 
 @CapacitorPlugin(name = "LexiklarSqlite")
 public class LexiklarSqlitePlugin extends Plugin {
     private final SqliteDb db = new SqliteDb();
+    /**
+     * True while importDatabaseFromUrl runs, so an open() from a reloaded WebView
+     * does not delete the staging file the import is still writing.
+     */
+    private final AtomicBoolean importInProgress = new AtomicBoolean(false);
 
     /**
      * Resolve a database name to its filesystem path.
@@ -35,10 +41,13 @@ public class LexiklarSqlitePlugin extends Plugin {
 
         File dbFile = new File(dbDir, name);
 
-        // Leftovers from a copy/download interrupted by the app being killed
-        for (String suffix : new String[] { ".tmp", ".download", ".download.tmp" }) {
-            File stale = new File(dbFile.getPath() + suffix);
-            if (stale.exists()) stale.delete();
+        // Leftovers from a copy/download interrupted by the app being killed.
+        // Skipped while an import is running: its staging file is live.
+        if (!importInProgress.get()) {
+            for (String suffix : new String[] { ".tmp", ".download", ".download.tmp" }) {
+                File stale = new File(dbFile.getPath() + suffix);
+                if (stale.exists()) stale.delete();
+            }
         }
 
         if (!dbFile.exists()) {
@@ -204,6 +213,7 @@ public class LexiklarSqlitePlugin extends Plugin {
         String dbDir = databaseDirectory(getContext());
         File dbFile = new File(dbDir, name);
 
+        importInProgress.set(true);
         new Thread(() -> {
             HttpURLConnection conn = null;
             File tmp = new File(dbFile.getPath() + ".download");
@@ -223,11 +233,19 @@ public class LexiklarSqlitePlugin extends Plugin {
                     streamToFile(gzip, tmp);
                 }
 
-                db.close();
-                deleteSideFiles(dbFile);
-                if (!tmp.renameTo(dbFile)) {
-                    tmp.delete();
-                    throw new IOException("Failed to move new database into place");
+                // Swap and reopen under the DB lock (SqliteDb's methods are
+                // synchronized on it): concurrent queries wait for the new DB, and a
+                // connection reopened during the download (WebView reload) is not
+                // left closed. On a failed rename the old file is reopened.
+                synchronized (db) {
+                    db.close();
+                    deleteSideFiles(dbFile);
+                    boolean moved = tmp.renameTo(dbFile);
+                    if (dbFile.exists()) db.open(dbFile.getAbsolutePath(), false);
+                    if (!moved) {
+                        tmp.delete();
+                        throw new IOException("Failed to move new database into place");
+                    }
                 }
 
                 call.resolve();
@@ -235,6 +253,7 @@ public class LexiklarSqlitePlugin extends Plugin {
                 if (tmp.exists()) tmp.delete();
                 call.reject("Import failed: " + e.getMessage());
             } finally {
+                importInProgress.set(false);
                 if (conn != null) conn.disconnect();
             }
         }).start();

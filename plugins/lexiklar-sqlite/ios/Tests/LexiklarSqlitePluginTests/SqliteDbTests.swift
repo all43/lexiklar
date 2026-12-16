@@ -161,6 +161,37 @@ final class SqliteDbTests: XCTestCase {
         XCTAssertEqual(try db.query(sql: "SELECT count(*) AS n FROM t")[0]["n"] as? Int, 0)
     }
 
+    // MARK: - swapFile
+
+    func testSwapFileReopensOnNewFile() throws {
+        // Staging copy with a marker table, swapped over the open DB
+        let staging = testDbPath + ".staging"
+        try FileManager.default.copyItem(atPath: testDbPath, toPath: staging)
+        let other = SqliteDb()
+        try other.open(path: staging, readOnly: false)
+        _ = try other.execute(sql: "CREATE TABLE swapped (x TEXT)")
+        other.close()
+
+        try db.open(path: testDbPath, readOnly: false)
+        // (The closure runs under the DB lock, so it must not call back into `db`.)
+        try db.swapFile(reopening: testDbPath) {
+            XCTAssertEqual(rename(staging, testDbPath), 0)
+        }
+
+        XCTAssertTrue(db.isOpen)
+        let rows = try db.query(sql: "SELECT count(*) AS n FROM sqlite_master WHERE name = 'swapped'")
+        XCTAssertEqual(rows[0]["n"] as? Int, 1)
+    }
+
+    func testSwapFileReopensOldFileWhenSwapThrows() throws {
+        try db.open(path: testDbPath, readOnly: false)
+        XCTAssertThrowsError(try db.swapFile(reopening: testDbPath) {
+            throw SqliteError.execFailed(message: "rename failed", code: 1)
+        })
+        XCTAssertTrue(db.isOpen)
+        XCTAssertEqual(try db.query(sql: "SELECT 1 AS n")[0]["n"] as? Int, 1)
+    }
+
     // MARK: - Parameter binding
 
     func testBindNSNullAsSqlNull() throws {

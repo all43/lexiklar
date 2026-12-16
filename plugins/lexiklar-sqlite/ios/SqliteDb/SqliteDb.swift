@@ -9,16 +9,42 @@ public class SqliteDb {
 
     public init() {}
 
+    /// Whether a connection is currently open.
+    public var isOpen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return db != nil
+    }
+
     /// Open a database at the given file path.
     public func open(path: String, readOnly: Bool = false) throws {
         lock.lock()
         defer { lock.unlock() }
+        try openLocked(path: path, readOnly: readOnly)
+    }
 
-        // Re-opening (e.g. after a WebView reload) must not leak the old handle
-        if let old = db {
-            sqlite3_close(old)
-            db = nil
+    /// Close the connection, run `swap` (e.g. rename a new DB file over `path`), then
+    /// reopen `path` — all under the lock. Concurrent queries wait for the new DB instead
+    /// of failing with "not open", and a connection reopened in the meantime (WebView
+    /// reload) is not left closed. If `swap` throws, `path` is reopened (best effort)
+    /// before the error is rethrown.
+    public func swapFile(reopening path: String, readOnly: Bool = false, _ swap: () throws -> Void) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
+        closeLocked()
+        do {
+            try swap()
+        } catch {
+            try? openLocked(path: path, readOnly: readOnly)
+            throw error
         }
+        try openLocked(path: path, readOnly: readOnly)
+    }
+
+    private func openLocked(path: String, readOnly: Bool) throws {
+        // Re-opening (e.g. after a WebView reload) must not leak the old handle
+        closeLocked()
 
         let flags = readOnly
             ? SQLITE_OPEN_READONLY
@@ -112,7 +138,10 @@ public class SqliteDb {
     public func close() {
         lock.lock()
         defer { lock.unlock() }
+        closeLocked()
+    }
 
+    private func closeLocked() {
         if let db = db {
             sqlite3_close(db)
         }

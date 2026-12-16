@@ -23,6 +23,13 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         get { pathLock.lock(); defer { pathLock.unlock() }; return _currentPath }
         set { pathLock.lock(); defer { pathLock.unlock() }; _currentPath = newValue }
     }
+    /// True while importDatabaseFromUrl runs, so an open() from a reloaded WebView
+    /// does not delete the staging file the import is still writing.
+    private var _importInProgress = false
+    private var importInProgress: Bool {
+        get { pathLock.lock(); defer { pathLock.unlock() }; return _importInProgress }
+        set { pathLock.lock(); defer { pathLock.unlock() }; _importInProgress = newValue }
+    }
 
     /// Resolve a database path, preferring the writable copy if it exists,
     /// otherwise returning the bundled path directly (read-only, no copy).
@@ -82,9 +89,9 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         try? FileManager.default.removeItem(atPath: stagingPath)
         do {
             try FileManager.default.copyItem(atPath: src, toPath: stagingPath)
-            db.close()
-            try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
-            try db.open(path: dbPath, readOnly: false)
+            try db.swapFile(reopening: dbPath) {
+                try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
+            }
         } catch {
             try? FileManager.default.removeItem(atPath: stagingPath)
             // Keep the app working: fall back to the read-only bundled DB.
@@ -110,10 +117,13 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         let name = call.getString("path") ?? "lexiklar.db"
         var readOnly = call.getBool("readOnly") ?? false
 
-        // Leftovers from a copy/download interrupted by the app being killed
-        let base = (Self.databaseDirectory() as NSString).appendingPathComponent(name)
-        for suffix in [".tmp", ".download"] {
-            try? FileManager.default.removeItem(atPath: base + suffix)
+        // Leftovers from a copy/download interrupted by the app being killed. Skipped
+        // while an import is running: its staging file is live, not a leftover.
+        if !importInProgress {
+            let base = (Self.databaseDirectory() as NSString).appendingPathComponent(name)
+            for suffix in [".tmp", ".download"] {
+                try? FileManager.default.removeItem(atPath: base + suffix)
+            }
         }
 
         do {
@@ -211,6 +221,15 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// After a failed swap, reopen whichever DB is now current (the Library copy, or
+    /// the bundled one read-only) so the app keeps a working connection.
+    private func reopenIfClosed(_ name: String) {
+        guard !db.isOpen, let path = try? resolvePath(name) else { return }
+        if (try? db.open(path: path, readOnly: isBundlePath(path))) != nil {
+            currentPath = path
+        }
+    }
+
     @objc func getDatabasePath(_ call: CAPPluginCall) {
         call.resolve(["path": Self.databaseDirectory()])
     }
@@ -226,8 +245,10 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
         let dbDir = Self.databaseDirectory()
         let dbPath = (dbDir as NSString).appendingPathComponent(name)
 
+        importInProgress = true
         let task = URLSession.shared.downloadTask(with: url) { [weak self] tempUrl, response, error in
             guard let self = self else { return }
+            defer { self.importInProgress = false }
 
             if let error = error {
                 call.reject("Download failed: \(error.localizedDescription)")
@@ -252,12 +273,16 @@ public class LexiklarSqlitePlugin: CAPPlugin, CAPBridgedPlugin {
                 try? FileManager.default.removeItem(atPath: stagingPath)
                 try SqliteDb.decompressGzipFile(from: tempUrl.path, to: stagingPath)
 
-                self.db.close()
-                try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
+                // Swap and reopen under the DB lock, so the connection is open on the
+                // new file afterwards even if a reloaded page reopened it meanwhile.
+                try self.db.swapFile(reopening: dbPath) {
+                    try Self.replaceDbAtomically(from: stagingPath, to: dbPath)
+                }
                 self.currentPath = dbPath
                 call.resolve()
             } catch {
                 try? FileManager.default.removeItem(atPath: stagingPath)
+                self.reopenIfClosed(name)
                 call.reject("Import failed: \(error.localizedDescription)")
             }
         }
