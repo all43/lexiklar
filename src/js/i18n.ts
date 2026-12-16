@@ -6,6 +6,7 @@
  * in both modes — only UI chrome is translated.
  */
 import { reactive } from "vue";
+import { Capacitor } from "@capacitor/core";
 import { getCached, setItem } from "../utils/storage.js";
 
 export const LANGUAGE_KEY = "lexiklar_language";
@@ -953,9 +954,20 @@ function isValidPreference(val: string | null): val is LanguagePreference {
   return val === "auto" || val === "en" || val === "de";
 }
 
+/**
+ * Preference used until the user picks one. Web defaults to "en" so the SPA matches
+ * the English SSR pages it hydrates over; native apps follow the system language.
+ */
+const DEFAULT_PREFERENCE: LanguagePreference = Capacitor.isNativePlatform() ? "auto" : "en";
+
+function storedPreference(): LanguagePreference {
+  const stored = getCached(LANGUAGE_KEY);
+  return isValidPreference(stored) ? stored : DEFAULT_PREFERENCE;
+}
+
 const state = reactive({
-  /** Stored preference: "auto" | "en" | "de" (defaults to "en" to match SSR) */
-  preference: (isValidPreference(getCached(LANGUAGE_KEY)) ? getCached(LANGUAGE_KEY) : "en") as LanguagePreference,
+  /** Stored preference: "auto" | "en" | "de" (default: DEFAULT_PREFERENCE) */
+  preference: storedPreference(),
 });
 
 function syncHtmlLang(): void {
@@ -969,8 +981,7 @@ function syncHtmlLang(): void {
  * and sync `<html lang="...">` with the resolved locale.
  */
 export function initLocale(): void {
-  const stored = getCached(LANGUAGE_KEY);
-  state.preference = isValidPreference(stored) ? stored : "en";
+  state.preference = storedPreference();
   syncHtmlLang();
 }
 
