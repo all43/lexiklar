@@ -169,6 +169,10 @@
         <p class="online-home-browse">
           <a :href="`${ssrPrefix}/words/`" class="link external">{{ t('search.browseDirectory') }}</a>
         </p>
+        <p class="online-store-links">
+          <a :href="APP_STORE_URL" class="link external" target="_blank" rel="noopener">{{ t('web.appStore') }}</a>
+          <a :href="PLAY_STORE_URL" class="link external" target="_blank" rel="noopener">{{ t('web.googlePlay') }}</a>
+        </p>
       </f7-block>
       <f7-block v-if="!dbEvicted" strong inset class="text-align-center offline-banner">
         <p class="offline-banner-title"><b>{{ t('web.offlineTitle') }}</b></p>
@@ -295,6 +299,7 @@ import {
 import { dbReady, dbDownloadNeeded, dbDownloadSize, dbEvicted, swUpdatePending } from "../utils/db-update-state.js";
 import { clearOfflineDbMarker, markOfflineDbInstalled } from "../utils/offline-marker.js";
 import { searchQuery } from "../utils/search-state.js";
+import { APP_STORE_URL, PLAY_STORE_URL } from "../utils/app-constants.js";
 
 const props = defineProps<{ f7route: any }>();
 
@@ -1167,6 +1172,14 @@ watch(results, (newResults) => {
   text-decoration: none;
 }
 .online-home-browse {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+.online-store-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 20px;
   margin-top: 8px;
   font-size: 0.9rem;
 }

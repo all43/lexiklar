@@ -14,14 +14,12 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { AppReview } from "@capawesome/capacitor-app-review";
 import { getCached, setItem, REVIEW_STATE_KEY } from "./storage.js";
+import { APP_STORE_ID } from "./app-constants.js";
 import { REVIEW_PROMPT_DELAY_MS } from "./time-constants.js";
 
 /** Engagement threshold before asking for a rating. */
 const REVIEW_MIN_WORD_VIEWS = 15;
 const REVIEW_MIN_DAYS = 3;
-
-/** Apple ID of the App Store listing (apps.apple.com/app/id6761269667). */
-export const APP_STORE_ID = "6761269667";
 
 interface ReviewState {
   /** Total word page opens. */
