@@ -178,3 +178,7 @@ is ~13 entries that already ship in the app bundle as routes + i18n; a DB table 
 - **Tests**: `tests/grammar-search.test.ts`.
 
 The SQLite index handles all word searching, filtering, and data serving. Word JSON files on disk are only used during the build pipeline.
+
+## SQLite Compatibility Ceiling (Android 8–13)
+
+Native Android uses framework `android.database.sqlite` (`minSdkVersion = 26`, SQLite 3.19) without the `JSON1` extension until Android 14 (API 34, SQLite 3.39). Runtime client SQL and DB schema DDL in `src/utils/db.ts`, `src/utils/db-native.ts`, `scripts/publish-update.ts`, and `scripts/build-index.ts` **must stay within SQLite 3.19** — do NOT use `json_extract` / `json_*`, `->`/`->>`, `ON CONFLICT ... DO` (UPSERT, 3.24+), window functions `OVER (` (3.25+), `FILTER (WHERE ...)` (3.30+), `RETURNING` (3.35+), or `GENERATED ALWAYS` (3.31+). Enforced by `tests/db-queries.test.ts`.

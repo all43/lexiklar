@@ -55,9 +55,30 @@ async function query(sql: string, bind: unknown[] = []): Promise<Record<string, 
 }
 
 /**
+ * Extract oscillating-verb flags from `osc_data` (selected only for oscillating
+ * verbs so normal rows ship NULL and we avoid SQLite's `json_extract()`, which
+ * is unavailable on Android 8–13 / API 26–33).
+ */
+function parseOscillatingData(oscData: unknown): { oscillating: boolean; separable: boolean | null } {
+  if (typeof oscData !== "string" || !oscData) {
+    return { oscillating: false, separable: null };
+  }
+  try {
+    const parsed = JSON.parse(oscData) as { oscillating_verb?: unknown; separable?: unknown };
+    return {
+      oscillating: !!parsed.oscillating_verb,
+      separable: parsed.separable != null ? !!parsed.separable : null,
+    };
+  } catch {
+    return { oscillating: false, separable: null };
+  }
+}
+
+/**
  * Process a search result row into the format expected by SearchPage.
  */
 function processSearchRow(row: Record<string, unknown>): SearchResult {
+  const { oscillating, separable } = parseOscillatingData(row.osc_data);
   return {
     id: row.id as number,
     lemma: row.lemma as string,
@@ -70,8 +91,8 @@ function processSearchRow(row: Record<string, unknown>): SearchResult {
     superlative: (row.superlative as string) || null,
     file: row.file as string,
     glossEn: row.gloss_en ? JSON.parse(row.gloss_en as string) as string[] : [],
-    oscillating: !!(row.oscillating_verb),
-    separable: row.separable_verb != null ? !!(row.separable_verb as number) : null,
+    oscillating,
+    separable,
   };
 }
 
@@ -306,6 +327,7 @@ export async function initDb(): Promise<void> {
   if (_isNative) {
     _nativeMod = await import('./db-native.js');
     await _nativeMod.initNativeDb();
+    resetQueryCaches();
     return;
   }
 
@@ -379,6 +401,7 @@ export async function initDb(): Promise<void> {
     await cacheClear();
     throw new Error("download-needed");
   }
+  resetQueryCaches();
 }
 
 /**
@@ -418,6 +441,7 @@ export async function downloadDb(
 
   // Initialize worker with downloaded bytes
   await send("init", { bytes }, [bytes]);
+  resetQueryCaches();
 }
 
 /**
@@ -454,8 +478,7 @@ export async function searchByLemma(q: string): Promise<SearchResult[]> {
   const folded = foldUmlauts(q);
   const rows = await query(
     `SELECT lemma, pos, gender, frequency, plural_dominant, plural_form, acc_form, file, gloss_en,
-            json_extract(data,'$.oscillating_verb') as oscillating_verb,
-            json_extract(data,'$.separable') as separable_verb
+            CASE WHEN pos = 'VERB' AND data LIKE '%oscillating_verb%' THEN data END as osc_data
      FROM words
      WHERE lemma LIKE ? COLLATE NOCASE
         OR lemma_folded LIKE ?
@@ -522,8 +545,7 @@ function englishSingulars(term: string): string[] {
 const EN_SEARCH_COLS =
   `w.lemma, w.pos, w.gender, w.frequency, w.plural_dominant, w.plural_form,
    w.acc_form, w.file, w.gloss_en,
-   json_extract(w.data,'$.oscillating_verb') as oscillating_verb,
-   json_extract(w.data,'$.separable') as separable_verb`;
+   CASE WHEN w.pos = 'VERB' AND w.data LIKE '%oscillating_verb%' THEN w.data END as osc_data`;
 
 function mapEnRow(row: Record<string, unknown>): SearchResult {
   const r = processSearchRow(row);
@@ -624,8 +646,7 @@ export async function searchByWordForm(q: string): Promise<SearchResult[]> {
   const rows = await query(
     `SELECT w.lemma, w.pos, w.gender, w.frequency, w.superlative, w.plural_dominant,
             w.plural_form, w.acc_form, w.file, w.gloss_en,
-            json_extract(w.data,'$.oscillating_verb') as oscillating_verb,
-            json_extract(w.data,'$.separable') as separable_verb
+            CASE WHEN w.pos = 'VERB' AND w.data LIKE '%oscillating_verb%' THEN w.data END as osc_data
      FROM word_forms wf
      JOIN words w ON w.id = wf.word_id
      WHERE wf.form = ? COLLATE NOCASE
@@ -643,15 +664,95 @@ export async function searchByWordForm(q: string): Promise<SearchResult[]> {
  */
 export async function getBaseAdjective(lemma: string): Promise<{ word: string; superlative: string | null; antonym: { word: string; negative?: boolean } | null } | null> {
   const rows = await query(
-    `SELECT lemma, superlative, json_extract(data, '$.antonym') as antonym FROM words WHERE pos = 'ADJECTIVE' AND lower(comparative) = lower(?) LIMIT 1`,
+    `SELECT lemma, superlative, data FROM words WHERE pos = 'ADJECTIVE' AND lower(comparative) = lower(?) LIMIT 1`,
     [lemma],
-  ) as { lemma: string; superlative: string | null; antonym: string | null }[];
+  ) as { lemma: string; superlative: string | null; data: string | null }[];
   if (!rows.length) return null;
+  let antonym: { word: string; negative?: boolean } | null = null;
+  if (rows[0].data) {
+    try {
+      const parsed = JSON.parse(rows[0].data) as { antonym?: { word: string; negative?: boolean } | null };
+      antonym = parsed.antonym ?? null;
+    } catch {
+      antonym = null;
+    }
+  }
   return {
     word: rows[0].lemma,
     superlative: rows[0].superlative || null,
-    antonym: rows[0].antonym ? JSON.parse(rows[0].antonym) as { word: string; negative?: boolean } : null,
+    antonym,
   };
+}
+
+// ---- In-memory query caches (invalidated on DB init/download/update) ----
+// Epoch guards against an in-flight pre-update query committing stale data
+// after resetQueryCaches() runs; pending-entry cleanup happens inside the
+// promise's own finally block so callers resuming from await/catch never
+// observe a stale pending entry.
+let _dbCacheEpoch = 0;
+let _allLemmas: Record<string, unknown>[] | null = null;
+let _allLemmasPending: { epoch: number; promise: Promise<Record<string, unknown>[]> } | null = null;
+let _positiveCounterpartsCache: Map<string, { word: string; file: string }[]> | null = null;
+let _positiveCounterpartsPending: {
+  epoch: number;
+  promise: Promise<Map<string, { word: string; file: string }[]>>;
+} | null = null;
+
+function resetQueryCaches(): void {
+  _dbCacheEpoch++;
+  _allLemmas = null;
+  _allLemmasPending = null;
+  _positiveCounterpartsCache = null;
+  _positiveCounterpartsPending = null;
+}
+
+function loadPositiveCounterpartsMap(): Promise<Map<string, { word: string; file: string }[]>> {
+  if (_positiveCounterpartsCache) return Promise.resolve(_positiveCounterpartsCache);
+  if (_positiveCounterpartsPending && _positiveCounterpartsPending.epoch === _dbCacheEpoch) {
+    return _positiveCounterpartsPending.promise;
+  }
+  const epoch = _dbCacheEpoch;
+  const entry: {
+    epoch: number;
+    promise: Promise<Map<string, { word: string; file: string }[]>>;
+  } = { epoch, promise: null! };
+  entry.promise = (async () => {
+    try {
+      // Pre-filter on `"antonym":` (matches curated top-level antonym objects,
+      // not `"type":"antonym"` in `related`) and verify via JSON.parse so we
+      // never rely on SQLite's JSON1 extension (missing on Android 8–13).
+      const rows = await query(
+        `SELECT lemma, file, data FROM words WHERE pos = 'ADJECTIVE' AND data LIKE '%"antonym":%'`,
+      ) as { lemma: string; file: string; data: string | null }[];
+      const map = new Map<string, { word: string; file: string }[]>();
+      for (const row of rows) {
+        if (!row.data) continue;
+        try {
+          const parsed = JSON.parse(row.data) as { antonym?: { word?: string } | null };
+          const key = parsed.antonym?.word?.toLowerCase();
+          if (!key) continue;
+          let list = map.get(key);
+          if (!list) {
+            list = [];
+            map.set(key, list);
+          }
+          list.push({ word: row.lemma, file: row.file });
+        } catch {
+          // Ignore malformed JSON row
+        }
+      }
+      if (_dbCacheEpoch === epoch) {
+        _positiveCounterpartsCache = map;
+      }
+      return map;
+    } finally {
+      if (_positiveCounterpartsPending === entry) {
+        _positiveCounterpartsPending = null;
+      }
+    }
+  })();
+  _positiveCounterpartsPending = entry;
+  return entry.promise;
 }
 
 /**
@@ -659,11 +760,8 @@ export async function getBaseAdjective(lemma: string): Promise<{ word: string; s
  * Returns all candidates so the caller can pick the best one based on context (e.g. word history).
  */
 export async function getPositiveCounterparts(lemma: string): Promise<{ word: string; file: string }[]> {
-  const rows = await query(
-    `SELECT lemma, file FROM words WHERE pos = 'ADJECTIVE' AND lower(json_extract(data, '$.antonym.word')) = lower(?)`,
-    [lemma],
-  ) as { lemma: string; file: string }[];
-  return rows.map((r) => ({ word: r.lemma, file: r.file }));
+  const map = await loadPositiveCounterpartsMap();
+  return (map.get(lemma.toLowerCase()) ?? []).map((r) => ({ ...r }));
 }
 
 /**
@@ -736,7 +834,34 @@ function levenshtein(a: string, b: string): number {
   return prev[n];
 }
 
-let _allLemmas: Record<string, unknown>[] | null = null;
+function loadAllLemmas(): Promise<Record<string, unknown>[]> {
+  if (_allLemmas) return Promise.resolve(_allLemmas);
+  if (_allLemmasPending && _allLemmasPending.epoch === _dbCacheEpoch) {
+    return _allLemmasPending.promise;
+  }
+  const epoch = _dbCacheEpoch;
+  const entry: { epoch: number; promise: Promise<Record<string, unknown>[]> } = {
+    epoch,
+    promise: null!,
+  };
+  entry.promise = (async () => {
+    try {
+      const rows = await query(
+        `SELECT lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, acc_form, file, gloss_en FROM words`,
+      );
+      if (_dbCacheEpoch === epoch) {
+        _allLemmas = rows;
+      }
+      return rows;
+    } finally {
+      if (_allLemmasPending === entry) {
+        _allLemmasPending = null;
+      }
+    }
+  })();
+  _allLemmasPending = entry;
+  return entry.promise;
+}
 
 /**
  * Get spelling suggestions for a query with no results.
@@ -744,18 +869,14 @@ let _allLemmas: Record<string, unknown>[] | null = null;
  * Returns up to 3 matches as processSearchRow objects.
  */
 export async function getSuggestions(q: string): Promise<SearchResult[]> {
-  if (!_allLemmas) {
-    _allLemmas = await query(
-      `SELECT lemma, lemma_folded, pos, gender, frequency, plural_dominant, plural_form, acc_form, file, gloss_en FROM words`,
-    );
-  }
+  const allLemmas = await loadAllLemmas();
 
   const qLower = q.toLowerCase();
   const qFolded = foldUmlauts(q);
   const maxDist = q.length <= 3 ? LEVENSHTEIN_SHORT_THRESHOLD : LEVENSHTEIN_LONG_THRESHOLD;
   const scored: { row: Record<string, unknown>; dist: number }[] = [];
 
-  for (const row of _allLemmas) {
+  for (const row of allLemmas) {
     const d = Math.min(
       levenshtein(qLower, (row.lemma as string).toLowerCase()),
       levenshtein(qFolded, row.lemma_folded as string),
@@ -990,7 +1111,7 @@ export async function applyUpdate(
     }
 
     // Clear in-memory caches so queries pick up new data
-    _allLemmas = null;
+    resetQueryCaches();
 
     return { ok: true };
   } catch (err) {
