@@ -113,6 +113,17 @@
       {{ t('settings.dataSourcesFooter') }}
     </f7-block-footer>
 
+    <template v-if="isWeb">
+      <f7-block-title>{{ t('settings.mobileApps') }}</f7-block-title>
+      <f7-list inset strong-ios dividers-ios>
+        <f7-list-item external :link="APP_STORE_URL" target="_blank" rel="noopener" :title="t('settings.iosApp')" after="App Store" />
+        <f7-list-item external :link="PLAY_STORE_URL" target="_blank" rel="noopener" :title="t('settings.androidApp')" after="Google Play" />
+      </f7-list>
+      <f7-block-footer class="padding-horizontal">
+        {{ t('settings.mobileAppsFooter') }}
+      </f7-block-footer>
+    </template>
+
     <f7-block-title>{{ t('settings.about') }}</f7-block-title>
     <f7-list inset strong-ios dividers-ios>
       <f7-list-item v-if="!isWeb" link="#" @click="rateApp" :title="t('settings.rateApp')" />
@@ -171,6 +182,7 @@ import { pendingAppUpdate, checkAppUpdate, downloadAndApplyAppUpdate, reloadApp 
 import { BYTES_PER_KB, BYTES_PER_MB, FILE_SIZE_DECIMAL_PLACES } from "../utils/ui-constants.js";
 import { TOAST_AUTO_DISMISS_MS } from "../utils/time-constants.js";
 import { openStoreListing } from "../utils/review-prompt.js";
+import { APP_STORE_URL, PLAY_STORE_URL } from "../utils/app-constants.js";
 
 function openGrammar() {
   f7.tab.show("#tab-search");

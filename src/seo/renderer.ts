@@ -407,18 +407,22 @@ table.grammar-table tr:last-child td { border-bottom: none; }
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius);
-  padding: 16px 20px;
+  padding: 18px 20px;
   margin: 24px 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
+  flex-direction: column;
+  gap: 14px;
   box-shadow: var(--shadow-sm);
 }
 .offline-info h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: 2px; }
 .offline-info p { font-size: 0.88rem; color: var(--color-text-secondary); }
-.offline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.offline-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.store-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.store-badge-link { display: inline-block; line-height: 0; border-radius: 7px; transition: opacity 150ms ease-out, box-shadow 150ms ease-out, scale 150ms ease-out; }
+.store-badge-link img { display: block; height: 40px; width: auto; border-radius: 7px; }
+.store-badge-link:hover { opacity: 0.9; box-shadow: 0 2px 8px rgb(0 0 0 / 0.16); text-decoration: none; }
+.store-badge-link:active { scale: 0.97; }
+.store-badge-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .btn-offline-action {
   font-size: 0.85rem;
   font-weight: 600;
@@ -1044,9 +1048,11 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
         <p id="offlineDesc">${escapeHtml(t.offlineDesc)}</p>
       </div>
       <div class="offline-actions">
-        <a href="https://apps.apple.com/app/id6761269667" class="btn-offline-action" target="_blank" rel="noopener"><span> iOS App</span></a>
-        <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="btn-offline-action" target="_blank" rel="noopener"><span>Android App</span></a>
-        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action btn-offline-primary" id="btnWebOffline" rel="nofollow"><span>${escapeHtml(t.webOfflineBtn)}</span></a>
+        <div class="store-badges">
+          <a href="https://apps.apple.com/app/id6761269667" class="store-badge-link" target="_blank" rel="noopener"><img src="/app-store-badge.svg" alt="${escapeHtml(t.appStoreAlt)}" width="120" height="40" loading="lazy"></a>
+          <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="store-badge-link" target="_blank" rel="noopener"><img src="/google-play-badge.svg" alt="${escapeHtml(t.googlePlayAlt)}" width="135" height="40" loading="lazy"></a>
+        </div>
+        <a href="/?launch=${encodeURIComponent(`/word/${encodedPath}/`)}" class="btn-offline-action" id="btnWebOffline" rel="nofollow"><span>${escapeHtml(t.webOfflineBtn)}</span></a>
       </div>
     </div>
 

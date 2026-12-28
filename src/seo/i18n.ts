@@ -161,6 +161,8 @@ export interface SeoStrings {
   offlineEvictedDesc: string;
   offlineEvictedBtn: string;
   webOfflineBtn: string;
+  appStoreAlt: string;
+  googlePlayAlt: string;
   ctaHeading: string;
   ctaDesc: string;
   ctaOpenApp: string;
@@ -312,7 +314,9 @@ const STRINGS: Record<SeoLocale, SeoStrings> = {
     offlineEvictedHeading: "Your offline dictionary was removed",
     offlineEvictedDesc: "Your browser deleted the downloaded dictionary to free up storage (it does this for sites not opened for a while, or when space is low). Download it again to keep using Lexiklar offline.",
     offlineEvictedBtn: "Download again",
-    webOfflineBtn: "Web Offline Mode",
+    webOfflineBtn: "Save in this browser",
+    appStoreAlt: "Download on the App Store",
+    googlePlayAlt: "Get it on Google Play",
     ctaHeading: "Learn German with full grammar depth",
     ctaDesc:
       "Lexiklar explains articles, cases, verbs, and common pitfalls with no ads and no subscription. Works 100% offline on phone and tablet.",
@@ -436,7 +440,9 @@ const STRINGS: Record<SeoLocale, SeoStrings> = {
     offlineEvictedHeading: "Dein Offline-Wörterbuch wurde entfernt",
     offlineEvictedDesc: "Dein Browser hat das heruntergeladene Wörterbuch gelöscht, um Speicherplatz freizugeben (das passiert bei Websites, die länger nicht geöffnet wurden, oder bei knappem Speicher). Lade es erneut herunter, um Lexiklar weiter offline zu nutzen.",
     offlineEvictedBtn: "Erneut laden",
-    webOfflineBtn: "Web Offline-Modus",
+    webOfflineBtn: "In diesem Browser speichern",
+    appStoreAlt: "Im App Store laden",
+    googlePlayAlt: "Bei Google Play herunterladen",
     ctaHeading: "Lerne Deutsch mit voller Grammatik-Tiefe",
     ctaDesc:
       "Lexiklar erklärt Artikel, Kasus, Verben und typische Fehler ohne Werbung und ohne Abo. Funktioniert 100% offline auf Smartphone und Tablet.",

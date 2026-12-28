@@ -18,8 +18,15 @@
     <f7-block v-if="(!canSearch || dbDownloading) && !loading && !isSwUpdatePending" class="text-align-center db-error-block">
       <!-- Download in progress -->
       <template v-if="dbDownloading">
-        <p><b>{{ t('db.downloading') }}</b></p>
-        <f7-progressbar :progress="dbDownloadProgress" />
+        <p id="db-download-status" role="status" aria-live="polite">
+          <b>{{ dbDownloadStatusText }}</b>
+        </p>
+        <progress
+          class="db-download-progress"
+          aria-labelledby="db-download-status"
+          :value="dbDownloadPhase === 'downloading' ? dbDownloadProgress : undefined"
+          max="100"
+        />
       </template>
       <!-- Download prompt (fallback if online search unavailable) -->
       <template v-else-if="isDbDownloadNeeded">
@@ -152,8 +159,16 @@
         <p class="text-secondary">{{ t('web.evictedTip') }}</p>
         <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
         <div class="evicted-actions">
-          <f7-button fill small @click="startDownload">{{ t('web.evictedDownload', { size: dbDownloadSizeLabel }) }}</f7-button>
-          <f7-button small @click="dismissEvicted">{{ t('web.evictedDismiss') }}</f7-button>
+          <button type="button" class="offline-action-btn offline-action-btn--primary" @click="startDownload">{{ t('web.evictedDownload', { size: dbDownloadSizeLabel }) }}</button>
+          <button type="button" class="offline-action-btn" @click="dismissEvicted">{{ t('web.evictedDismiss') }}</button>
+        </div>
+        <div class="store-badges store-badges--start">
+          <a :href="APP_STORE_URL" class="external store-badge-link" target="_blank" rel="noopener">
+            <img src="/app-store-badge.svg" :alt="t('web.appStoreAlt')" width="120" height="40" />
+          </a>
+          <a :href="PLAY_STORE_URL" class="external store-badge-link" target="_blank" rel="noopener">
+            <img src="/google-play-badge.svg" :alt="t('web.googlePlayAlt')" width="135" height="40" />
+          </a>
         </div>
       </f7-block>
       <f7-block class="online-home-card text-align-center">
@@ -169,17 +184,35 @@
         <p class="online-home-browse">
           <a :href="`${ssrPrefix}/words/`" class="link external">{{ t('search.browseDirectory') }}</a>
         </p>
-        <p class="online-store-links">
-          <a :href="APP_STORE_URL" class="link external" target="_blank" rel="noopener">{{ t('web.appStore') }}</a>
-          <a :href="PLAY_STORE_URL" class="link external" target="_blank" rel="noopener">{{ t('web.googlePlay') }}</a>
-        </p>
       </f7-block>
-      <f7-block v-if="!dbEvicted" strong inset class="text-align-center offline-banner">
+      <f7-block v-if="!dbEvicted && !offlineBannerDismissed" strong inset class="text-align-center offline-banner">
+        <button
+          type="button"
+          class="offline-banner-dismiss"
+          :aria-label="t('web.dismissBanner')"
+          @click="dismissOfflineBanner"
+        >&times;</button>
         <p class="offline-banner-title"><b>{{ t('web.offlineTitle') }}</b></p>
         <p class="text-secondary offline-banner-hint">{{ t('web.offlineHint', { size: dbDownloadSizeLabel }) }}</p>
         <p v-if="dbDownloadError" class="text-color-red">{{ dbDownloadError }}</p>
-        <f7-button outline small @click="startDownload">{{ t('web.offlineButton', { size: dbDownloadSizeLabel }) }}</f7-button>
+        <div class="store-badges">
+          <a :href="APP_STORE_URL" class="external store-badge-link" target="_blank" rel="noopener">
+            <img src="/app-store-badge.svg" :alt="t('web.appStoreAlt')" width="120" height="40" />
+          </a>
+          <a :href="PLAY_STORE_URL" class="external store-badge-link" target="_blank" rel="noopener">
+            <img src="/google-play-badge.svg" :alt="t('web.googlePlayAlt')" width="135" height="40" />
+          </a>
+        </div>
+        <div class="offline-divider" aria-hidden="true"><span>{{ t('web.offlineOr') }}</span></div>
+        <div class="offline-browser-row">
+          <button type="button" class="offline-action-btn" @click="startDownload">
+            <span>{{ t('web.offlineButton', { size: dbDownloadSizeLabel }) }}</span>
+          </button>
+        </div>
       </f7-block>
+      <p v-else-if="!dbEvicted" class="text-align-center offline-banner-reopen">
+        <button type="button" class="offline-reopen-btn" @click="reopenOfflineBanner">{{ t('web.showOfflineOptions') }}</button>
+      </p>
     </template>
 
     <!-- ═══ Home screen — shown when no query ═══ -->
@@ -277,7 +310,7 @@ import { f7, theme as f7theme } from "framework7-vue";
 import { effectiveLocale, t } from "../js/i18n.js";
 import { submitReport } from "../utils/report.js";
 import { isIOS26Plus } from "../utils/device.js";
-import { getCached, setItem, SHOW_ARTICLES_KEY, SEARCH_BAR_POSITION_KEY, type SearchBarPosition } from "../utils/storage.js";
+import { getCached, setItem, removeItem, SHOW_ARTICLES_KEY, SEARCH_BAR_POSITION_KEY, OFFLINE_BANNER_DISMISSED_KEY, type SearchBarPosition } from "../utils/storage.js";
 import { RECENTS_KEY, COUNTS_KEY, PHRASE_TERMS_KEY } from "../utils/storage-keys.js";
 import { PHRASE_TERM_TTL_MS, SEARCH_DEBOUNCE_MS } from "../utils/time-constants.js";
 import { UNRANKED_FREQUENCY, PHRASE_TOKEN_MIN_LENGTH } from "../utils/db-constants.js";
@@ -295,6 +328,7 @@ import {
   getSuggestions,
   foldUmlauts,
   downloadDb,
+  type DbDownloadPhase,
 } from "../utils/db.js";
 import { dbReady, dbDownloadNeeded, dbDownloadSize, dbEvicted, swUpdatePending } from "../utils/db-update-state.js";
 import { clearOfflineDbMarker, markOfflineDbInstalled } from "../utils/offline-marker.js";
@@ -358,6 +392,7 @@ const starterWords = ref<{ word: SearchResult; hintKey: string; section: string 
 const loading = ref(true);
 const searchError = ref(false);
 const dbDownloading = ref(false);
+const dbDownloadPhase = ref<DbDownloadPhase>("connecting");
 const dbDownloadProgress = ref(0);
 const dbDownloadError = ref("");
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -365,6 +400,7 @@ let onlineSearchAbort: AbortController | null = null;
 let searchGen = 0;
 const showArticles = ref(getCached(SHOW_ARTICLES_KEY) !== "0");
 const searchBarPosition = ref<SearchBarPosition>((getCached(SEARCH_BAR_POSITION_KEY) || "auto") as SearchBarPosition);
+const offlineBannerDismissed = ref(getCached(OFFLINE_BANNER_DISMISSED_KEY) === "1");
 
 // --- Computed ---
 const isWeb = !Capacitor.isNativePlatform();
@@ -376,6 +412,11 @@ const isSwUpdatePending = computed(() => swUpdatePending.value);
 const dbDownloadSizeLabel = computed(() =>
   dbDownloadSize.value ? `${(dbDownloadSize.value / BYTES_PER_MB).toFixed(0)} MB` : "~50 MB",
 );
+const dbDownloadStatusText = computed(() => {
+  if (dbDownloadPhase.value === "connecting") return t("db.connecting");
+  if (dbDownloadPhase.value === "saving") return t("db.saving");
+  return t("db.downloadingPercent", { percent: String(dbDownloadProgress.value) });
+});
 
 const searchBarMode = computed((): "subnavbar" | "bottom" => {
   if (searchBarPosition.value === "bottom") return "bottom";
@@ -417,13 +458,21 @@ function reload() {
 }
 
 async function startDownload() {
+  if (dbDownloading.value) return;
   dbDownloading.value = true;
+  dbDownloadPhase.value = "connecting";
   dbDownloadProgress.value = 0;
   dbDownloadError.value = "";
+  await nextTick();
   try {
-    await downloadDb((loaded, total) => {
-      dbDownloadProgress.value = Math.round((loaded / total) * 100);
-    });
+    await downloadDb(
+      (loaded, total) => {
+        dbDownloadProgress.value = Math.max(1, Math.min(100, Math.round((loaded / total) * 100)));
+      },
+      (phase) => {
+        dbDownloadPhase.value = phase;
+      },
+    );
     markOfflineDbInstalled();
     dbReady.value = true;
     dbDownloadNeeded.value = false;
@@ -444,6 +493,16 @@ async function startDownload() {
 function dismissEvicted() {
   clearOfflineDbMarker();
   dbEvicted.value = false;
+}
+
+function dismissOfflineBanner() {
+  offlineBannerDismissed.value = true;
+  setItem(OFFLINE_BANNER_DISMISSED_KEY, "1");
+}
+
+function reopenOfflineBanner() {
+  offlineBannerDismissed.value = false;
+  removeItem(OFFLINE_BANNER_DISMISSED_KEY);
 }
 
 function onPageVisible() {
@@ -1123,10 +1182,62 @@ watch(results, (newResults) => {
 .db-error-block {
   padding-top: 30vh;
 }
-.db-error-block .button,
-.offline-banner .button {
+.db-error-block .button {
   max-width: 240px;
   margin: 12px auto 0;
+}
+.db-download-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  display: block;
+  inline-size: min(320px, 100%);
+  block-size: 6px;
+  margin: 14px auto 0;
+  --progress-bar-radius: 1e5px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--f7-list-item-border-color, rgba(0, 0, 0, 0.12));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.1);
+  container-type: inline-size;
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-download-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+.db-download-progress:dir(rtl) {
+  --progress-bar-indeterminate-animation: progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear reverse;
+}
+.db-download-progress:indeterminate {
+  --progress-bar-animation: var(
+    --progress-bar-indeterminate-animation,
+    progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear
+  );
+}
+.db-download-progress::-webkit-progress-bar {
+  background: transparent;
+}
+.db-download-progress::-webkit-progress-value {
+  background: var(--f7-theme-color);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.25s ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+.db-download-progress::-moz-progress-bar {
+  background: var(--f7-theme-color);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.25s ease-out;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+@keyframes progress-bar-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from { translate: -100%; }
+  to { translate: 100cqi; }
 }
 .welcome-block {
   margin: 20px 0 24px;
@@ -1175,14 +1286,6 @@ watch(results, (newResults) => {
   margin-top: 8px;
   font-size: 0.9rem;
 }
-.online-store-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 20px;
-  margin-top: 8px;
-  font-size: 0.9rem;
-}
 .evicted-notice {
   max-width: 520px;
   margin: 20px auto 0;
@@ -1200,18 +1303,167 @@ watch(results, (newResults) => {
   gap: 8px;
   justify-content: flex-start;
   flex-wrap: wrap;
+  margin-top: 10px;
 }
 .offline-banner {
-  max-width: 460px;
+  position: relative;
+  max-width: 520px;
   margin: 20px auto;
 }
+.offline-banner-dismiss {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--f7-list-item-footer-text-color, #8e8e93);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out;
+}
+.offline-banner-dismiss:hover {
+  background: color-mix(in srgb, var(--f7-text-color) 8%, transparent);
+  color: var(--f7-text-color);
+}
+.offline-banner-dismiss:active {
+  scale: 0.92;
+}
+.offline-banner-dismiss:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 2px;
+}
+.offline-banner-reopen {
+  margin: 12px auto 20px;
+}
+.offline-reopen-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  color: var(--f7-list-item-footer-text-color, #8e8e93);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms ease-out;
+}
+.offline-reopen-btn:hover {
+  color: var(--f7-theme-color);
+  text-decoration: underline;
+}
+.offline-reopen-btn:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 2px;
+}
 .offline-banner-title {
-  font-size: 0.95rem;
-  margin-bottom: 4px;
+  font-size: 1rem;
+  margin: 0 0 6px;
 }
 .offline-banner-hint {
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   line-height: 1.45;
-  margin: 0 0 8px;
+  margin: 0 0 14px;
+}
+.store-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.store-badges--start {
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+.store-badge-link {
+  display: inline-block;
+  line-height: 0;
+  border-radius: 7px;
+  transition: opacity 150ms ease-out, box-shadow 150ms ease-out, scale 150ms ease-out;
+}
+.store-badge-link img {
+  display: block;
+  height: 40px;
+  width: auto;
+  border-radius: 7px;
+}
+.store-badge-link:hover {
+  opacity: 0.9;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+}
+.store-badge-link:active {
+  scale: 0.97;
+}
+.store-badge-link:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 3px;
+}
+.offline-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  margin: 12px auto;
+  font-size: 0.78rem;
+  color: var(--f7-list-item-footer-text-color, #8e8e93);
+}
+.offline-divider::before,
+.offline-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--f7-list-item-border-color, rgba(0, 0, 0, 0.12));
+}
+.offline-browser-row {
+  display: flex;
+  justify-content: center;
+}
+.offline-action-btn {
+  width: auto;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--f7-list-item-border-color, rgba(0, 0, 0, 0.14));
+  background: var(--f7-page-bg-color);
+  color: var(--f7-text-color);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out, scale 150ms ease-out;
+}
+.offline-action-btn:hover {
+  border-color: var(--f7-theme-color);
+  color: var(--f7-theme-color);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  text-decoration: none;
+}
+.offline-action-btn:active {
+  scale: 0.97;
+}
+.offline-action-btn:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 3px;
+}
+.offline-action-btn--primary {
+  background: var(--f7-theme-color);
+  color: #fff;
+  border-color: var(--f7-theme-color);
+}
+.offline-action-btn--primary:hover {
+  background: color-mix(in srgb, var(--f7-theme-color) 88%, #000);
+  border-color: color-mix(in srgb, var(--f7-theme-color) 88%, #000);
+  color: #fff;
 }
 </style>

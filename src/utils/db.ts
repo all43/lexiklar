@@ -415,27 +415,43 @@ async function fetchDbBytes(
   return fetchGzipped(gzUrl, onProgress, uncompressedSize);
 }
 
+export type DbDownloadPhase = "connecting" | "downloading" | "saving";
+
 /**
- * Download the DB from GitHub Releases (called after user confirmation).
- * Prefers gzipped download (~51 MB) via DecompressionStream,
- * Always downloads gzipped (~51 MB), decompresses via DecompressionStream
+ * Download the DB from R2 CDN (called after user confirmation).
+ * Always downloads gzipped (~42–51 MB), decompresses via DecompressionStream
  * or fflate fallback on older browsers.
  */
 export async function downloadDb(
   onProgress?: (loaded: number, total: number) => void,
+  onPhase?: (phase: DbDownloadPhase) => void,
 ): Promise<void> {
   if (_isNative) throw new Error("downloadDb not available on native — DB is bundled");
+  onPhase?.("connecting");
   ensureWorker();
 
   const manifest = await fetchManifest();
   const db = manifest.db;
   if (!db?.full_db_gz) throw new Error("No database URL found in manifest");
 
+  let started = false;
   const bytes = await fetchDbBytes(
-    db.full_db_gz.url, db.full_db_size || db.full_db?.size || db.full_db_gz.size, onProgress,
+    db.full_db_gz.url,
+    db.full_db_size || db.full_db?.size || db.full_db_gz.size,
+    (loaded, total) => {
+      if (!started && loaded > 0) {
+        started = true;
+        onPhase?.("downloading");
+      }
+      onProgress?.(loaded, total);
+    },
   );
 
-  // Cache before transferring to worker (transfer zeroes the buffer)
+  // Cache before transferring to worker (transfer zeroes the buffer).
+  // Yield a tick first so the UI paints the "saving" phase before the
+  // synchronous ~120 MB ArrayBuffer copy.
+  onPhase?.("saving");
+  await new Promise((r) => setTimeout(r, 0));
   await cacheWrite(bytes.slice(0));
   await cacheVersionWrite(db.current_version);
 
