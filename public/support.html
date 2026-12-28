@@ -4,50 +4,504 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lexiklar — Support</title>
-  <link rel="canonical" href="https://lexiklar.app/support.html" />
+  <meta name="description" content="Get help with Lexiklar — report a missing German word, flag a grammar error, browse the FAQ, or contact support." />
+  <link rel="canonical" href="https://lexiklar.app/support" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <style>
+    :root {
+      --color-primary: #1a73e8;
+      --color-primary-hover: #1557b0;
+      --color-bg: #f8f9fa;
+      --color-surface: #ffffff;
+      --color-border: #dadce0;
+      --color-input-border: #767676;
+      --color-text: #202124;
+      --color-text-secondary: #5f6368;
+      --color-success-bg: #e6f4ea;
+      --color-success-text: #137333;
+      --color-error-bg: #fce8e6;
+      --color-error-text: #c5221f;
+      --radius: 12px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --color-primary: #8ab4f8;
+        --color-primary-hover: #aecbfa;
+        --color-bg: #121212;
+        --color-surface: #1e1e1e;
+        --color-border: #333333;
+        --color-input-border: #8e918f;
+        --color-text: #e8eaed;
+        --color-text-secondary: #9aa0a6;
+        --color-success-bg: rgba(52, 168, 83, 0.16);
+        --color-success-text: #81c995;
+        --color-error-bg: rgba(234, 67, 53, 0.16);
+        --color-error-text: #f28b82;
+      }
+    }
+    * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 1rem;
       line-height: 1.6;
-      color: #1c1c1e;
-      max-width: 680px;
+      color: var(--color-text);
+      background: var(--color-bg);
+      max-width: 700px;
       margin: 0 auto;
       padding: 2rem 1.25rem 4rem;
     }
-    h1 { font-size: 1.75rem; margin-bottom: 0.25rem; }
-    h2 { font-size: 1.1rem; margin-top: 2rem; margin-bottom: 0.5rem; }
-    p, ul { margin: 0.5rem 0; }
-    ul { padding-left: 1.5rem; }
-    .subtitle { color: #636366; font-size: 1rem; margin-bottom: 2rem; }
-    .nav { margin-bottom: 1.5rem; }
-    .back-link { font-size: 0.95rem; font-weight: 500; text-decoration: none; }
-    .back-link:hover { text-decoration: underline; }
-    a { color: #0a84ff; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #000; color: #f2f2f7; }
-      .subtitle { color: #8e8e93; }
-      a { color: #64d2ff; }
+    a { color: var(--color-primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
     }
+    .nav { margin-block-end: 1.5rem; }
+    .back-link { font-size: 0.95rem; font-weight: 500; }
+    h1 { font-size: 1.85rem; line-height: 1.2; margin: 0 0 0.35rem; }
+    h2 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 0.75rem; }
+    p { margin: 0.5rem 0; }
+    .subtitle { color: var(--color-text-secondary); margin: 0 0 1.75rem; }
+    .card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      margin-block-end: 1.5rem;
+    }
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 0 0 1.25rem;
+    }
+    legend {
+      font-weight: 600;
+      font-size: 0.95rem;
+      margin-block-end: 0.6rem;
+      padding: 0;
+    }
+    .radio-group {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.5rem;
+    }
+    .radio-option {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.65rem 0.8rem;
+      min-height: 48px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 150ms ease-out, background-color 150ms ease-out;
+    }
+    .radio-option:hover {
+      border-color: var(--color-primary);
+    }
+    .radio-option:has(input:checked) {
+      border-color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+    }
+    .radio-option input[type="radio"] {
+      accent-color: var(--color-primary);
+      width: 1.1rem;
+      height: 1.1rem;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-block-end: 1.25rem;
+    }
+    .field label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .field input[type="email"],
+    .field textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      color: var(--color-text);
+      background: var(--color-bg);
+      border: 1px solid var(--color-input-border);
+      border-radius: 8px;
+      padding: 0.7rem 0.85rem;
+      min-height: 48px;
+      width: 100%;
+    }
+    .field textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+    .field input:user-invalid,
+    .field textarea:user-invalid,
+    .field [aria-invalid="true"] {
+      border-color: var(--color-error-text);
+    }
+    .hint {
+      font-size: 0.85rem;
+      color: var(--color-text-secondary);
+    }
+    .field-error {
+      font-size: 0.85rem;
+      color: var(--color-error-text);
+      display: none;
+    }
+    .field-error.visible {
+      display: block;
+    }
+    .hp-field {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      white-space: nowrap;
+    }
+    .submit-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem 1.25rem;
+    }
+    .btn-submit {
+      font: inherit;
+      font-weight: 600;
+      font-size: 0.95rem;
+      min-height: 48px;
+      padding: 0.7rem 1.4rem;
+      border: 0;
+      border-radius: 8px;
+      background: #1a73e8;
+      color: #ffffff;
+      cursor: pointer;
+      transition: background-color 150ms ease-out, scale 150ms ease-out, opacity 150ms ease-out;
+    }
+    .btn-submit:hover { background: #1557b0; }
+    .btn-submit:active { scale: 0.98; }
+    .btn-submit:disabled { opacity: 0.65; cursor: wait; }
+    .email-fallback {
+      font-size: 0.9rem;
+      color: var(--color-text-secondary);
+      margin: 0;
+    }
+    .form-status {
+      margin-block-start: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .form-status.success {
+      display: block;
+      background: var(--color-success-bg);
+      color: var(--color-success-text);
+    }
+    .form-status.error {
+      display: block;
+      background: var(--color-error-bg);
+      color: var(--color-error-text);
+    }
+    .faq-item {
+      border-top: 1px solid var(--color-border);
+      padding: 0.75rem 0;
+    }
+    .faq-item:first-of-type { border-top: 0; padding-top: 0; }
+    .faq-item:last-of-type { padding-bottom: 0; }
+    .faq-item summary {
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.25rem 0;
+      list-style-position: outside;
+      margin-inline-start: 1.1rem;
+    }
+    .faq-item p {
+      margin: 0.5rem 0 0.25rem 1.1rem;
+      color: var(--color-text-secondary);
+      font-size: 0.93rem;
+    }
+    .store-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-block-start: 0.75rem;
+    }
+    .store-badge-link {
+      display: inline-block;
+      line-height: 0;
+      border-radius: 7px;
+      transition: opacity 150ms ease-out, scale 150ms ease-out;
+    }
+    .store-badge-link img {
+      display: block;
+      height: 40px;
+      width: auto;
+      border-radius: 7px;
+    }
+    .store-badge-link:hover { opacity: 0.9; }
+    .store-badge-link:active { scale: 0.97; }
+    footer {
+      margin-block-start: 2rem;
+      font-size: 0.85rem;
+      color: var(--color-text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+    }
+    footer a { color: var(--color-text-secondary); }
+    footer a:hover { color: var(--color-primary); }
   </style>
 </head>
 <body>
-  <nav class="nav"><a href="/" class="back-link">← Lexiklar</a></nav>
+  <nav class="nav"><a href="/" class="back-link">&larr; Lexiklar</a></nav>
+
   <h1>Lexiklar Support</h1>
-  <p class="subtitle">Offline German dictionary for learners up to B2 level.</p>
+  <p class="subtitle">Help for Lexiklar — the free, offline German dictionary for Web, iOS, and Android.</p>
 
-  <h2>Get Lexiklar</h2>
-  <ul>
-    <li><a href="https://lexiklar.app/">Web App (lexiklar.app)</a></li>
-    <li><a href="https://play.google.com/store/apps/details?id=app.lexiklar">Lexiklar on Google Play (Android)</a></li>
-    <li><a href="https://apps.apple.com/app/id6761269667">Lexiklar on the App Store (iOS)</a></li>
-  </ul>
+  <section class="card" aria-labelledby="contact-heading">
+    <h2 id="contact-heading">Send us a message</h2>
+    <p class="hint" style="margin-block-end: 1.1rem;">No account needed. For a specific word entry, you can also tap <strong>Report</strong> directly inside the app.</p>
 
-  <h2>Report a bug or data issue</h2>
-  <p>Found a wrong translation, incorrect grammar table, or missing word? Use the <strong>Report</strong> button on any word entry in the app, or open a GitHub issue:</p>
-  <p><a href="https://github.com/all43/lexiklar/issues">github.com/all43/lexiklar/issues</a></p>
+    <form id="support-form" action="https://reports.lexiklar.app/support" method="POST" novalidate aria-labelledby="contact-heading">
+      <fieldset>
+        <legend>What can we help with?</legend>
+        <div class="radio-group">
+          <label class="radio-option">
+            <input type="radio" name="topic" value="wrong_entry" checked />
+            <span>Wrong translation or grammar</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="topic" value="missing_word" />
+            <span>Missing word</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="topic" value="bug" />
+            <span>App bug or crash</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="topic" value="question" />
+            <span>General question</span>
+          </label>
+        </div>
+      </fieldset>
 
-  <h2>Contact</h2>
-  <p>For other questions: <a href="mailto:mail@malikov.dev">mail@malikov.dev</a></p>
+      <div class="field">
+        <label for="message">Message <span aria-hidden="true">*</span></label>
+        <textarea
+          id="message"
+          name="message"
+          rows="5"
+          required
+          minlength="5"
+          maxlength="5000"
+          aria-describedby="message-hint message-error"
+        ></textarea>
+        <span id="message-hint" class="hint">Include the German word, expected form, or device details if relevant.</span>
+        <span id="message-error" class="field-error" role="alert"></span>
+      </div>
+
+      <div class="field">
+        <label for="email">Your email (optional)</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="254"
+          enterkeyhint="done"
+          aria-describedby="email-hint email-error"
+        />
+        <span id="email-hint" class="hint">Only needed if you would like a reply. We never share it or send marketing emails.</span>
+        <span id="email-error" class="field-error" role="alert"></span>
+      </div>
+
+      <div class="hp-field" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <div class="submit-row">
+        <button type="submit" id="submit-btn" class="btn-submit">Send message</button>
+        <p class="email-fallback">Or email <a href="mailto:support@lexiklar.app?subject=Lexiklar%20Support">support@lexiklar.app</a></p>
+      </div>
+
+      <div id="form-status" class="form-status" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="faq-heading">
+    <h2 id="faq-heading">Frequently asked questions</h2>
+
+    <details class="faq-item">
+      <summary>How do I report a wrong translation or missing word?</summary>
+      <p>Tap <strong>Report</strong> on any word page in the app, or tap <strong>Report as missing</strong> at the bottom of search results. You can also send it using the form above.</p>
+    </details>
+
+    <details class="faq-item">
+      <summary>How does offline mode work on Web vs. iOS and Android?</summary>
+      <p>The iOS and Android apps bundle the full 25,000+ word dictionary offline out of the box. On the web, you can search online immediately or tap <strong>Save dictionary in this browser</strong> on the home screen to store it locally for offline use.</p>
+    </details>
+
+    <details class="faq-item">
+      <summary>Why did my browser ask me to save the offline dictionary again?</summary>
+      <p>Mobile and desktop browsers occasionally clear website storage when device space is low or a site has not been opened for a while. Adding Lexiklar to your home screen or using the free iOS or Android app avoids this.</p>
+    </details>
+
+    <details class="faq-item">
+      <summary>How do dictionary updates work?</summary>
+      <p>Lexiklar checks automatically for small dictionary updates and applies them in place. You can also check manually anytime in <strong>Settings &rarr; Check for updates</strong>.</p>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="apps-heading">
+    <h2 id="apps-heading">Get Lexiklar</h2>
+    <p class="hint">100% free, ad-free, and works offline on <a href="https://lexiklar.app/">Web</a>, iOS, and Android.</p>
+    <div class="store-badges">
+      <a href="https://apps.apple.com/app/id6761269667" class="store-badge-link" target="_blank" rel="noopener">
+        <img src="/app-store-badge.svg" alt="Download on the App Store" width="120" height="40" />
+      </a>
+      <a href="https://play.google.com/store/apps/details?id=app.lexiklar" class="store-badge-link" target="_blank" rel="noopener">
+        <img src="/google-play-badge.svg" alt="Get it on Google Play" width="135" height="40" />
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    <a href="/privacy">Privacy Policy</a>
+    <a href="mailto:support@lexiklar.app">support@lexiklar.app</a>
+    <a href="https://github.com/all43/lexiklar" target="_blank" rel="noopener">Source on GitHub</a>
+  </footer>
+
+  <script>
+    (function () {
+      var form = document.getElementById("support-form");
+      var messageEl = document.getElementById("message");
+      var emailEl = document.getElementById("email");
+      var websiteEl = document.getElementById("website");
+      var messageErr = document.getElementById("message-error");
+      var emailErr = document.getElementById("email-error");
+      var submitBtn = document.getElementById("submit-btn");
+      var statusEl = document.getElementById("form-status");
+
+      function setFieldError(input, errEl, msg) {
+        if (msg) {
+          input.setAttribute("aria-invalid", "true");
+          errEl.textContent = msg;
+          errEl.classList.add("visible");
+        } else {
+          input.removeAttribute("aria-invalid");
+          errEl.textContent = "";
+          errEl.classList.remove("visible");
+        }
+      }
+
+      function validateMessage() {
+        var val = messageEl.value.trim();
+        if (val.length < 5) {
+          setFieldError(messageEl, messageErr, "Please enter at least 5 characters.");
+          return false;
+        }
+        if (val.length > 5000) {
+          setFieldError(messageEl, messageErr, "Please keep your message under 5,000 characters.");
+          return false;
+        }
+        setFieldError(messageEl, messageErr, "");
+        return true;
+      }
+
+      function validateEmail() {
+        var val = emailEl.value.trim();
+        if (!val) {
+          setFieldError(emailEl, emailErr, "");
+          return true;
+        }
+        if (emailEl.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val)) {
+          setFieldError(emailEl, emailErr, "Please enter a valid email address, or leave this blank.");
+          return false;
+        }
+        setFieldError(emailEl, emailErr, "");
+        return true;
+      }
+
+      messageEl.addEventListener("blur", function () {
+        if (messageEl.value.length > 0) validateMessage();
+      });
+      messageEl.addEventListener("input", function () {
+        if (messageEl.getAttribute("aria-invalid") === "true") validateMessage();
+      });
+      emailEl.addEventListener("blur", function () {
+        if (emailEl.value.length > 0) validateEmail();
+      });
+      emailEl.addEventListener("input", function () {
+        if (emailEl.getAttribute("aria-invalid") === "true") validateEmail();
+      });
+
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        statusEl.className = "form-status";
+        statusEl.textContent = "";
+
+        var okMsg = validateMessage();
+        var okEmail = validateEmail();
+        if (!okMsg) {
+          messageEl.focus();
+          return;
+        }
+        if (!okEmail) {
+          emailEl.focus();
+          return;
+        }
+
+        var topicInput = form.querySelector('input[name="topic"]:checked');
+        var payload = {
+          topic: topicInput ? topicInput.value : "question",
+          message: messageEl.value.trim(),
+          email: emailEl.value.trim(),
+          website: websiteEl.value,
+        };
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Sending…";
+
+        try {
+          var resp = await fetch(form.action, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          var data = await resp.json().catch(function () { return {}; });
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || "Could not send message. Please email support@lexiklar.app.");
+          }
+          statusEl.className = "form-status success";
+          statusEl.textContent = payload.email
+            ? "✓ Message sent. Thanks for reaching out — we will reply to your email soon."
+            : "✓ Message sent. Thanks for helping improve Lexiklar!";
+          form.reset();
+        } catch (err) {
+          statusEl.className = "form-status error";
+          statusEl.textContent = "⚠ " + (err && err.message ? err.message : "Could not send message. Please email support@lexiklar.app.");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Send message";
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
