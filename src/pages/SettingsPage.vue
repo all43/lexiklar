@@ -128,6 +128,13 @@
     <f7-list inset strong-ios dividers-ios>
       <f7-list-item v-if="!isWeb" link="#" @click="rateApp" :title="t('settings.rateApp')" />
       <f7-list-item
+        external
+        :link="SUPPORT_URL"
+        target="_blank"
+        rel="noopener"
+        :title="t('settings.support')"
+      />
+      <f7-list-item
         link="/privacy/"
         :title="t('settings.privacyPolicy')"
       />
@@ -182,7 +189,8 @@ import { pendingAppUpdate, checkAppUpdate, downloadAndApplyAppUpdate, reloadApp 
 import { BYTES_PER_KB, BYTES_PER_MB, FILE_SIZE_DECIMAL_PLACES } from "../utils/ui-constants.js";
 import { TOAST_AUTO_DISMISS_MS } from "../utils/time-constants.js";
 import { openStoreListing } from "../utils/review-prompt.js";
-import { APP_STORE_URL, PLAY_STORE_URL } from "../utils/app-constants.js";
+import { APP_BASE_URL, APP_STORE_URL, PLAY_STORE_URL } from "../utils/app-constants.js";
+const SUPPORT_URL = `${APP_BASE_URL}/support`;
 
 function openGrammar() {
   f7.tab.show("#tab-search");

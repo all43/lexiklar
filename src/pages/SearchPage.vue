@@ -210,9 +210,15 @@
           </button>
         </div>
       </f7-block>
-      <p v-else-if="!dbEvicted" class="text-align-center offline-banner-reopen">
-        <button type="button" class="offline-reopen-btn" @click="reopenOfflineBanner">{{ t('web.showOfflineOptions') }}</button>
-      </p>
+      <footer class="online-home-footer">
+        <template v-if="!dbEvicted && offlineBannerDismissed">
+          <button type="button" class="online-footer-link" @click="reopenOfflineBanner">{{ t('web.showOfflineOptions') }}</button>
+          <span aria-hidden="true">&middot;</span>
+        </template>
+        <a href="/support" class="external online-footer-link">{{ t('settings.support') }}</a>
+        <span aria-hidden="true">&middot;</span>
+        <f7-link href="/privacy/" class="online-footer-link">{{ t('settings.privacyPolicy') }}</f7-link>
+      </footer>
     </template>
 
     <!-- ═══ Home screen — shown when no query ═══ -->
@@ -1339,25 +1345,34 @@ watch(results, (newResults) => {
   outline: 2px solid var(--f7-theme-color);
   outline-offset: 2px;
 }
-.offline-banner-reopen {
-  margin: 12px auto 20px;
-}
-.offline-reopen-btn {
-  border: none;
-  background: transparent;
-  padding: 6px 10px;
-  font-family: inherit;
+.online-home-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 16px auto 24px;
   font-size: 0.82rem;
   color: var(--f7-list-item-footer-text-color, #8e8e93);
+}
+.online-footer-link {
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  width: auto;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--f7-list-item-footer-text-color, #8e8e93);
+  text-decoration: none;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 4px;
   transition: color 150ms ease-out;
 }
-.offline-reopen-btn:hover {
+.online-footer-link:hover {
   color: var(--f7-theme-color);
   text-decoration: underline;
 }
-.offline-reopen-btn:focus-visible {
+.online-footer-link:focus-visible {
   outline: 2px solid var(--f7-theme-color);
   outline-offset: 2px;
 }

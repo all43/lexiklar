@@ -25,11 +25,11 @@ export default defineConfig({
       includeAssets: ['icon.svg'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,woff,ttf,ico}'],
-        globIgnores: ['data/**', 'sqlite3/**', 'assets/databases/**', '**/sqlite3-worker1-*', '**/sqlite3-opfs-*'],
+        globIgnores: ['data/**', 'sqlite3/**', 'assets/databases/**', '**/sqlite3-worker1-*', '**/sqlite3-opfs-*', 'support.html', 'privacy.html'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [
           /^\/privacy\.html$/,
-          /^\/support\.html$/,
+          /^\/support(\.html)?\/?$/,
           /^\/\.well-known\//,
           /^\/de\/?$/,
           /^\/(de\/)?word\//,

@@ -1065,8 +1065,8 @@ export function renderWordPage(wordRow: SeoWordRow, locale: SeoLocale = "en"): s
         <a href="${prefix}/words/false-friends/">${escapeHtml(t.footerFalseFriends)}</a>
         <a href="${prefix}/words/confusable-pairs/">${escapeHtml(t.footerConfusable)}</a>
         <a href="/grammar/">${escapeHtml(t.footerGrammar)}</a>
-        <a href="/privacy.html">${escapeHtml(t.footerPrivacy)}</a>
-        <a href="/support.html">${escapeHtml(t.footerSupport)}</a>
+        <a href="/privacy">${escapeHtml(t.footerPrivacy)}</a>
+        <a href="/support">${escapeHtml(t.footerSupport)}</a>
       </div>
       <p>${escapeHtml(t.footerCopyright)}</p>
     </footer>
@@ -1432,7 +1432,7 @@ export function getMainSitemapUrls(): SitemapUrl[] {
       priority: "0.8",
       changefreq: "monthly",
     })),
-    { loc: `${BASE_URL}/privacy.html`, priority: "0.3", changefreq: "yearly" },
-    { loc: `${BASE_URL}/support.html`, priority: "0.3", changefreq: "yearly" },
+    { loc: `${BASE_URL}/privacy`, priority: "0.3", changefreq: "yearly" },
+    { loc: `${BASE_URL}/support`, priority: "0.3", changefreq: "yearly" },
   ];
 }
